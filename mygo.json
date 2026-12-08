@@ -2,16 +2,31 @@
   "name": "Cloudy",
   "identifier": "io.github.nya-owo.cloud-nya",
   "slug": "cloudy",
-  "version": "1.4.6",
+  "version": "1.4.7",
   "out": "build",
   "fileAssociations": [
-    { "ext": ["mp3"], "name": "MP3 音频", "mimeType": "audio/mpeg", "role": "Viewer" },
-    { "ext": ["flac"], "name": "FLAC 音频", "mimeType": "audio/flac", "role": "Viewer" }
+    {
+      "ext": [
+        "mp3"
+      ],
+      "name": "MP3 音频",
+      "mimeType": "audio/mpeg",
+      "role": "Viewer"
+    },
+    {
+      "ext": [
+        "flac"
+      ],
+      "name": "FLAC 音频",
+      "mimeType": "audio/flac",
+      "role": "Viewer"
+    }
   ],
   "updates": {
-    "publicKey": "F3Su/2E+0t0xrBajRl0Ial0MP4+CxMihdafm/ujNAZg=",
-    "github": "nya-owo/cloudy",
-    "deltas": 3
+    "publicKey": "vMSCsW1KtGwf55vxwGu4myXgZy561W2bJfViYAoSMNc=",
+    "github": "handsomelong922/cloudy",
+    "deltas": 3,
+    "tagPrefix": "unm-v"
   },
   "macos": {
     "icon": "icon/AppIcon.icon",
