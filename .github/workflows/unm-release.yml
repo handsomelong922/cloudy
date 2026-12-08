@@ -140,7 +140,8 @@ jobs:
             test -n "$manifest" && test -s "$manifest"
             test -n "$archive" && test -s "$archive"
             # Never ship an auto-update archive that would remove UNM.
-            tar -tzf "$archive" | grep -q "unm-helper"
+            tar -tzf "$archive" > "/tmp/${target}-archive-files.txt"
+            grep -q "unm-helper" "/tmp/${target}-archive-files.txt"
             expected="https://github.com/${GITHUB_REPOSITORY}/releases/download/unm-v${version}/$(basename "$archive")"
             jq -e --arg v "$version" --arg url "$expected"               '.version == $v and .url == $url and (.signature | type == "string" and length > 20) and .size > 0' "$manifest"
             test "$(jq -r .size "$manifest")" = "$(stat -c %s "$archive")"
