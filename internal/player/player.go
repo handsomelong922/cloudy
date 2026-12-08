@@ -34,6 +34,8 @@ type Player struct {
 	post func(func())
 	// Quality returns the stream level to load, as the settings say.
 	Quality func() string
+	// ResolveAudio optionally supplies a bundled alternative source for unavailable songs.
+	ResolveAudio func(context.Context, netease.Track, string) (*netease.Stream, error)
 	// Normalize reports whether to even out the loudness of tracks, as
 	// the settings say.
 	Normalize func() bool
@@ -1326,6 +1328,12 @@ func (p *Player) openContext(ctx context.Context, t netease.Track, level string)
 		p.Cache.remove(path)
 	}
 	info, err := songURL(ctx, t.ID, level)
+	if err != nil && p.ResolveAudio != nil && t.ProgramID == 0 && t.ID > 0 &&
+		(errors.Is(err, netease.ErrUnavailable) || songHasNoURL(err)) && ctx.Err() == nil {
+		if alternative, fallbackErr := p.ResolveAudio(ctx, t, level); fallbackErr == nil && alternative != nil {
+			info, err = alternative, nil
+		}
+	}
 	if err != nil {
 		// A type the player cannot take, from the cloud drive (APE, OGG):
 		// said so, and skipped, rather than stopping on NetEase's word for

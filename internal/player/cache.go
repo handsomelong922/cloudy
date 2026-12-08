@@ -141,7 +141,7 @@ func (c *Cache) download(id int64, st *netease.Stream) *download {
 // nil if the cache would not keep it. Each has a name of its own: the same
 // song played again while it still comes in has another.
 func (c *Cache) part(st *netease.Stream) *os.File {
-	if c == nil {
+	if c == nil || st.Source != "" {
 		return nil
 	}
 	c.mu.Lock()

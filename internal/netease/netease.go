@@ -561,6 +561,8 @@ func (e *StreamError) Unwrap() error { return e.Cause }
 // Stream is where a track streams from, and what it is.
 type Stream struct {
 	URL string `json:"-"`
+	// Source is non-empty for a non-NetEase stream; not kept in the official cache.
+	Source string `json:"source,omitempty"`
 	// Path is the file the song plays from, a downloaded or the
 	// listener's own, or "" for a stream of NetEase's.
 	Path string `json:"-"`
