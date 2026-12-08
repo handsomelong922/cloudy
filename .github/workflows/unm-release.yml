@@ -31,7 +31,7 @@ jobs:
       - name: Format only touched Go files
         run: |
           set -euo pipefail
-          gofmt -w internal/unblock/*.go internal/player/unblock.go internal/player/player.go \
+          gofmt -w internal/unblock/*.go internal/app/unblock*.go internal/app/settings.go internal/app/ui_settings.go internal/player/unblock.go internal/player/player.go \
             internal/player/cache.go internal/netease/netease.go internal/app/unblock.go \
             internal/app/app.go internal/app/ui_pages.go
           if ! git diff --quiet; then
@@ -64,6 +64,7 @@ jobs:
           ./node_modules/.bin/pkg bridge.js -t node24-win-x64 -o dist/unm-helper.exe
           ./node_modules/.bin/pkg bridge.js -t node24-linux-x64 -o dist/unm-helper
           chmod +x dist/unm-helper
+          stat -c '%n: %s bytes' dist/unm-helper dist/unm-helper.exe
           dist/unm-helper --self-test | tee /tmp/cloudy-unm-smoke.txt
           grep -q '"selfTest":true' /tmp/cloudy-unm-smoke.txt
 
@@ -82,6 +83,7 @@ jobs:
           7z l "${installer}" | grep -qi 'unm-helper'
           mkdir -p release-assets
           cp "${installer}" release-assets/Cloudy-UNM-windows-amd64-setup.exe
+          stat -c '%n: %s bytes' release-assets/Cloudy-UNM-windows-amd64-setup.exe
           rm resources/unm-helper.exe
 
       - name: Build Linux package
@@ -94,7 +96,16 @@ jobs:
           dpkg-deb -c "${deb}" | tee /tmp/cloudy-unm-deb.txt
           grep -q 'unm-helper' /tmp/cloudy-unm-deb.txt
           cp "${deb}" release-assets/Cloudy-UNM-linux-amd64.deb
+          stat -c '%n: %s bytes' release-assets/Cloudy-UNM-linux-amd64.deb
           rm resources/unm-helper
+
+      - name: Keep both verified installers as downloadable Actions artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloudy-unm-windows-linux
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Publish passing artifacts to fork release
         env:

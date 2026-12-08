@@ -987,6 +987,7 @@ func (a *app) settingsPlaybackPage(k *settingsKit) {
 			k.toggle("chorus-marks", "在进度条上标出副歌", &s.ChorusMarks, false, nil)
 		})
 	})
+	a.unblockSettings(k)
 	if a.captionsShown() {
 		k.group("播客字幕", func() { a.captionSettings(k) })
 	}
