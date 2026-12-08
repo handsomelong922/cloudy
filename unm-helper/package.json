@@ -1,0 +1,27 @@
+{
+  "name": "cloudy-unm-helper",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Self-contained UnblockNeteaseMusic lookup bridge for Cloudy",
+  "bin": "bridge.js",
+  "scripts": {
+    "test": "node --test bridge.test.js"
+  },
+  "dependencies": {
+    "@unblockneteasemusic/server": "0.29.0"
+  },
+  "devDependencies": {
+    "@yao-pkg/pkg": "6.26.3"
+  },
+  "pkg": {
+    "scripts": [
+      "node_modules/@unblockneteasemusic/server/src/**/*.js"
+    ],
+    "targets": [
+      "node24-win-x64",
+      "node24-linux-x64"
+    ],
+    "outputPath": "dist"
+  },
+  "license": "LGPL-3.0-only"
+}
