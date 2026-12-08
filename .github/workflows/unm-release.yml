@@ -17,10 +17,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 80
-    # The secret is configured once by the owner, never committed to Git.
-    # Without it this workflow ships a preview installer, not an auto-update feed.
-    env:
-      MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+    # Without the key, publish only unsigned previews.
+    # Only the detection and signing steps may access the signing secret.
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,6 +46,8 @@ jobs:
 
       - name: Detect signing key
         id: signing
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
         run: |
           if [ -n "${MYGO_UPDATER_PRIVATE_KEY:-}" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
@@ -99,6 +99,8 @@ jobs:
           sudo apt-get install -y nsis p7zip-full
 
       - name: Build Windows installer
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
         run: |
           set -euo pipefail
           cp unm-helper/dist/unm-helper.exe resources/unm-helper.exe
@@ -112,6 +114,8 @@ jobs:
           rm resources/unm-helper.exe
 
       - name: Build Linux package
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
         run: |
           set -euo pipefail
           install -m 755 unm-helper/dist/unm-helper resources/unm-helper
