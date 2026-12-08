@@ -1,0 +1,110 @@
+# Fork-specific packaging: Windows/Linux only, using a bundled UNM executable.
+name: Cloudy UNM Windows and Linux
+
+on:
+  push:
+    branches: [feat/self-contained-unm]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cloudy-unm-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: true
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Format only touched Go files
+        run: |
+          set -euo pipefail
+          gofmt -w internal/unblock/*.go internal/player/unblock.go internal/player/player.go \
+            internal/player/cache.go internal/netease/netease.go internal/app/unblock.go \
+            internal/app/app.go internal/app/ui_pages.go
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add internal
+            git commit -m "style: gofmt minimal UNM integration"
+            git push origin HEAD:"${GITHUB_REF_NAME}"
+          fi
+
+      - name: Install UNM and standalone packager
+        working-directory: unm-helper
+        run: npm install --no-audit --no-fund
+      - name: Test JavaScript bridge
+        working-directory: unm-helper
+        run: npm test
+      - name: Test Go audio bridge and build both targets
+        run: |
+          set -euo pipefail
+          go test -timeout 20m ./internal/unblock ./internal/player ./internal/netease
+          go vet ./internal/unblock ./internal/player ./internal/app
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o /tmp/cloudy-check.exe .
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /tmp/cloudy-check .
+
+      - name: Compile UNM into executables (no external Node.js needed)
+        working-directory: unm-helper
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          ./node_modules/.bin/pkg bridge.js -t node24-win-x64 -o dist/unm-helper.exe
+          ./node_modules/.bin/pkg bridge.js -t node24-linux-x64 -o dist/unm-helper
+          chmod +x dist/unm-helper
+          dist/unm-helper --self-test | tee /tmp/cloudy-unm-smoke.txt
+          grep -q '"selfTest":true' /tmp/cloudy-unm-smoke.txt
+
+      - name: Install NSIS and 7-Zip
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nsis p7zip-full
+
+      - name: Build Windows installer
+        run: |
+          set -euo pipefail
+          cp unm-helper/dist/unm-helper.exe resources/unm-helper.exe
+          go tool mygo build -platform windows/amd64
+          installer="$(find build/windows-amd64 -type f -name '*setup*.exe' -print -quit)"
+          test -n "${installer}"
+          7z l "${installer}" | grep -qi 'unm-helper'
+          mkdir -p release-assets
+          cp "${installer}" release-assets/Cloudy-UNM-windows-amd64-setup.exe
+          rm resources/unm-helper.exe
+
+      - name: Build Linux package
+        run: |
+          set -euo pipefail
+          install -m 755 unm-helper/dist/unm-helper resources/unm-helper
+          go tool mygo build -platform linux/amd64
+          deb="$(find build/linux-amd64 -type f -name '*.deb' -print -quit)"
+          test -n "${deb}"
+          dpkg-deb -c "${deb}" | tee /tmp/cloudy-unm-deb.txt
+          grep -q 'unm-helper' /tmp/cloudy-unm-deb.txt
+          cp "${deb}" release-assets/Cloudy-UNM-linux-amd64.deb
+          rm resources/unm-helper
+
+      - name: Publish passing artifacts to fork release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="unm-preview-${GITHUB_RUN_NUMBER}"
+          gh release create "${tag}" release-assets/* \
+            --repo "${GITHUB_REPOSITORY}" \
+            --target "$(git rev-parse HEAD)" \
+            --title "Cloudy UNM Windows/Linux ${GITHUB_RUN_NUMBER}" \
+            --notes "Windows x64 installer and Linux x64 Debian package include Cloudy plus the UnblockNeteaseMusic resolver. No separate installation of Node.js, a proxy server, or UNM is necessary. The fallback cannot guarantee that every unavailable song has an alternate source. Auto-updates are disabled in unsigned fork builds." \
+            --prerelease --latest=false
