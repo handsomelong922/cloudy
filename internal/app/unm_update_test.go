@@ -39,3 +39,11 @@ func TestUNMForkOwnsSignedUpdateFeed(t *testing.T) {
 		t.Fatalf("fork releases require a semantic version, got %q", cfg.Version)
 	}
 }
+
+// Signed fork updates never offer the upstream release mirrors.
+func TestUNMOnlyOwnReleaseSource(t *testing.T) {
+	sources := updateSources()
+	if len(sources) != 1 || sources[0].source != "github" {
+		t.Fatalf("unexpected extra update sources: %+v", sources)
+	}
+}

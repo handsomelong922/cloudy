@@ -299,6 +299,24 @@ func TestMoveOldData(t *testing.T) {
 // The update source is chosen in the settings, from the automatic choice,
 // GitHub, and each mirror by number.
 func TestUpdateSourceChoices(t *testing.T) {
+	if forkOnlyUpdateFeed {
+		sources := updateSources()
+		if len(sources) != 1 || sources[0].source != "github" {
+			t.Fatalf("fork only allows GitHub: %+v", sources)
+		}
+		a := newTestApp()
+		a.settings = defaultSettings()
+		a.updates = true
+		a.settingsView.tab = settingsAbout
+		tt := ui.NewTester(a.settingsBody, 560, 3000)
+		tt.Frame()
+		if !tt.HasText("下载源") || !tt.HasText("GitHub（定制版）") {
+			t.Fatal("fork update source missing in settings")
+		}
+		a.settings.UpdateSource = "https://old-mirror.example/"
+		a.applyUpdateSource()
+		return
+	}
 	var labels []string
 	for _, s := range updateSources() {
 		labels = append(labels, s.label)

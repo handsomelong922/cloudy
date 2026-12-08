@@ -73,7 +73,12 @@ func (s *settings) takesPreviews() bool { return previewsHere && s.UpdateChannel
 
 // applyUpdateChannel has the updater look on the channel chosen.
 func (a *app) applyUpdateChannel() {
-	mygo.Updater.SetPrereleaseTag(previewTag)
+	// A fork-only prerelease feed is reserved; upstream preview cannot replace UNM.
+	if forkOnlyUpdateFeed {
+		mygo.Updater.SetPrereleaseTag("unm-signed-preview")
+	} else {
+		mygo.Updater.SetPrereleaseTag(previewTag)
+	}
 	mygo.Updater.SetPrereleases(a.settings.takesPreviews())
 }
 
