@@ -79,10 +79,9 @@ func (a *app) updateDialog(c *ui.Context) {
 					a.installUpdate()
 				}
 			case u.err != "":
-				// Neither GitHub nor its mirrors: the installers wait on a
-				// cloud drive reachable from anywhere.
-				if manualDownloadURL != "" && settingButton(c.Key("manual"), ink, "从夸克网盘下载", iconDownload, false, false).Clicked() {
-					mygo.Shell.OpenExternal(manualDownloadURL)
+				// Fork builds must never send listeners to an upstream installer.
+				if settingButton(c.Key("manual"), ink, "从我的 GitHub 下载", iconDownload, false, false).Clicked() {
+					mygo.Shell.OpenExternal("https://github.com/handsomelong922/cloudy/releases")
 				}
 				later("close", "关闭")
 				if primaryButton(c.Key("retry"), "重试", iconReload, p, false).Clicked() {
