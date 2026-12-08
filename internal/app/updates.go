@@ -50,6 +50,9 @@ func (a *app) useUpdater() {
 // the settings, as UpdateSource holds them: the first tries GitHub and then
 // each mirror, the others keep to one.
 func updateSources() []struct{ source, label string } {
+	if forkOnlyUpdateFeed {
+		return []struct{ source, label string }{{"github", "GitHub（定制版）"}}
+	}
 	sources := []struct{ source, label string }{
 		{"", "自动"},
 		{"github", "官方源"},
@@ -64,6 +67,12 @@ func updateSources() []struct{ source, label string } {
 // chose. A mirror no longer in updateMirrors, kept from an older version,
 // counts as the automatic choice.
 func (a *app) applyUpdateSource() {
+	// Ignore old upstream mirror choices carried over in settings.json.
+	if forkOnlyUpdateFeed {
+		mygo.Updater.SetMirrors()
+		mygo.Updater.SetMirrorsOnly(false)
+		return
+	}
 	switch src := a.settings.UpdateSource; {
 	case src == "github":
 		mygo.Updater.SetMirrors()

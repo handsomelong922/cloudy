@@ -37,7 +37,7 @@ func updateChannels() []channelChoice {
 
 // previewsHere reports whether previews are made for this system; tests
 // swap it. Elsewhere there is no channel to choose.
-var previewsHere = previewsOn(runtime.GOOS)
+var previewsHere = previewsOn(runtime.GOOS) && !forkOnlyUpdateFeed
 
 // previewsOn reports whether preview.yml builds previews for goos: the
 // systems releases are made for, since 1.5.0-preview.2 (Windows alone
@@ -73,7 +73,12 @@ func (s *settings) takesPreviews() bool { return previewsHere && s.UpdateChannel
 
 // applyUpdateChannel has the updater look on the channel chosen.
 func (a *app) applyUpdateChannel() {
-	mygo.Updater.SetPrereleaseTag(previewTag)
+	// A fork-only prerelease feed is reserved; upstream preview cannot replace UNM.
+	if forkOnlyUpdateFeed {
+		mygo.Updater.SetPrereleaseTag("unm-signed-preview")
+	} else {
+		mygo.Updater.SetPrereleaseTag(previewTag)
+	}
 	mygo.Updater.SetPrereleases(a.settings.takesPreviews())
 }
 

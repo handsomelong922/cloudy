@@ -1454,7 +1454,7 @@ func (a *app) settingsAboutPage(k *settingsKit) {
 				k.toggle("update-downloads", "自动安装更新", &s.UpdateInstall, false, nil)
 			})
 			a.channelRow(k)
-			k.row("下载源", "自动：先连 GitHub，连不上再换镜像源；也可以固定用其中一个。无论从哪里下载，都会校验签名", func() {
+			k.row("下载源", "定制版仅从 GitHub 的 handsomelong922/cloudy 检查和下载签名更新", func() {
 				sources := updateSources()
 				labels := make([]string, len(sources))
 				chosen := sources[0].label
@@ -1470,7 +1470,7 @@ func (a *app) settingsAboutPage(k *settingsKit) {
 					a.changed()
 				})
 			})
-			k.row("当前版本 "+mygo.App.Version(), "新版本来自 GitHub 的 nya-owo/cloudy", func() {
+			k.row("当前版本 "+mygo.App.Version(), "定制版更新来自 GitHub 的 handsomelong922/cloudy", func() {
 				if k.button("check-updates", "检查更新", nil, false, false).Clicked() {
 					a.checkForUpdates()
 				}
