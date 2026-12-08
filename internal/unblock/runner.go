@@ -71,6 +71,7 @@ func (r Runner) Resolve(ctx context.Context, t netease.Track, _ string) (*neteas
 	ctx, stop := context.WithTimeout(ctx, timeout)
 	defer stop()
 	cmd := exec.CommandContext(ctx, r.Executable)
+	configureHelperProcess(cmd)
 	cmd.Stdin = bytes.NewReader(b)
 	var out, errs bytes.Buffer
 	cmd.Stdout = &out

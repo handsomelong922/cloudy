@@ -49,6 +49,9 @@ type route struct {
 // app is the state both windows show. Everything in it is read and changed
 // on the main thread: by the views, and by goroutines through post.
 type app struct {
+	// Optional self-contained external source resolver, configured on the UI thread.
+	unblockState *unblockState
+
 	// scrobbleStart is the song whose start NetEase was told, for its end
 	// to follow (scrobble.go); zero when none.
 	scrobbleStart netease.ScrobblePlay
