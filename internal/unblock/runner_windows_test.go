@@ -4,7 +4,6 @@ package unblock
 
 import (
 	"os/exec"
-	"syscall"
 	"testing"
 )
 
