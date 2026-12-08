@@ -3,7 +3,7 @@ name: Cloudy UNM Windows and Linux
 
 on:
   push:
-    branches: [feat/self-contained-unm]
+    branches: [feat/self-contained-unm, feat/fork-signed-updates]
   workflow_dispatch:
 
 permissions:
@@ -151,6 +151,7 @@ jobs:
           retention-days: 30
 
       - name: Publish fork-signed release or unsigned preview
+        if: github.ref_name == 'feat/self-contained-unm'
         env:
           GH_TOKEN: ${{ github.token }}
           SIGNED: ${{ steps.signing.outputs.ready }}
