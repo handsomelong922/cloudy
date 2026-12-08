@@ -3,7 +3,7 @@ name: Cloudy UNM Windows and Linux
 
 on:
   push:
-    branches: [feat/self-contained-unm, feat/fork-signed-updates]
+    branches: [feat/self-contained-unm]
   workflow_dispatch:
 
 permissions:
