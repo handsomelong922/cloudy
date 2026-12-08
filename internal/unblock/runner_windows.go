@@ -12,7 +12,7 @@ const createNoWindow = 0x08000000
 
 func configureHelperProcess(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{
-		HideWindow: true,
+		HideWindow:    true,
 		CreationFlags: createNoWindow,
 	}
 }

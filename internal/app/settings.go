@@ -37,7 +37,7 @@ type settings struct {
 	// lossless or hires.
 	Quality string `json:"quality"`
 	// UnblockEnabled and UnblockSources control the optional third-party fallback.
-	UnblockEnabled bool `json:"unblockEnabled"`
+	UnblockEnabled bool     `json:"unblockEnabled"`
 	UnblockSources []string `json:"unblockSources"`
 	// Appearance is light, dark, or system to follow the system.
 	Appearance string `json:"appearance"`
