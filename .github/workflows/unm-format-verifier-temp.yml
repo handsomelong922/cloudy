@@ -1,0 +1,22 @@
+name: Format fork update verifier
+on:
+  push:
+    branches: [feat/fork-signed-updates]
+permissions:
+  contents: write
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Format verifier Go files
+        run: |
+          set -euo pipefail
+          gofmt -w tools/unm-verify/main.go tools/unm-verify/main_test.go internal/app/unm_update_test.go
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add tools/unm-verify internal/app/unm_update_test.go
+            git commit -m "style: gofmt fork update signature verifier"
+            git push origin HEAD:feat/fork-signed-updates
+          fi
