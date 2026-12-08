@@ -85,7 +85,7 @@ jobs:
       - name: Test Go audio bridge and build both targets
         run: |
           set -euo pipefail
-          go test -timeout 20m ./internal/unblock ./internal/player ./internal/netease
+          go test -timeout 20m ./internal/unblock ./internal/player ./internal/netease ./tools/unm-verify
           go vet ./internal/unblock ./internal/player ./internal/app
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o /tmp/cloudy-check.exe .
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /tmp/cloudy-check .
@@ -157,6 +157,8 @@ jobs:
             cp "$manifest" "$archive" release-assets/
           done
           test "$(find release-assets -maxdepth 1 -name 'update-*.json' | wc -l)" -eq 2
+          # A non-empty signature is insufficient: reject wrong/rotated private keys.
+          go run ./tools/unm-verify -config mygo.json -assets release-assets -repository "$GITHUB_REPOSITORY"
 
       - name: Keep both verified installers as downloadable Actions artifacts
         uses: actions/upload-artifact@v4
