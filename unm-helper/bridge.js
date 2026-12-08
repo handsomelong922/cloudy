@@ -33,6 +33,8 @@ function emit(result) {
 }
 async function run(resolve = () => require('@unblockneteasemusic/server')) {
   if (process.argv.includes('--self-test')) {
+    const match = resolve();
+    if (typeof match !== 'function') throw new Error('UNM matcher missing');
     emit({ok: true, selfTest: true});
     return;
   }
