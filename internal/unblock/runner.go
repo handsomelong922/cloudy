@@ -25,6 +25,7 @@ var defaultSources = []string{"kugou", "bodian", "kuwo", "pyncmd"}
 type Runner struct {
 	Executable string
 	Sources    []string
+	Mode       string
 	Timeout    time.Duration
 }
 
@@ -72,6 +73,7 @@ func (r Runner) Resolve(ctx context.Context, t netease.Track, _ string) (*neteas
 	defer stop()
 	cmd := exec.CommandContext(ctx, r.Executable)
 	configureHelperProcess(cmd)
+	cmd.Env = matchEnv(os.Environ(), r.Mode)
 	cmd.Stdin = bytes.NewReader(b)
 	var out, errs bytes.Buffer
 	cmd.Stdout = &out
@@ -89,6 +91,26 @@ func (r Runner) Resolve(ctx context.Context, t netease.Track, _ string) (*neteas
 	}
 	return info, nil
 }
+
+ // matchEnv scopes UNM's matching mode to the helper process, without
+ // modifying the application's environment or any external proxy.
+ func matchEnv(base []string, mode string) []string {
+   result := make([]string, 0, len(base)+1)
+   for _, entry := range base {
+     key, _, _ := strings.Cut(entry, "=")
+     if strings.EqualFold(key, "FOLLOW_SOURCE_ORDER") || strings.EqualFold(key, "SELECT_MAX_BR") {
+       continue
+     }
+     result = append(result, entry)
+   }
+   switch mode {
+   case "ordered":
+     result = append(result, "FOLLOW_SOURCE_ORDER=1")
+   case "quality":
+     result = append(result, "SELECT_MAX_BR=1")
+   }
+   return result
+ }
 
 func decodeResult(out []byte) (*netease.Stream, error) {
 	at := bytes.LastIndex(out, []byte(resultMarker))
