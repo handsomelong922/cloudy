@@ -128,7 +128,7 @@ func (a *app) queueRows(c *ui.Context, list *ui.ListState, at *int, look queueLo
 		row.Background(row.AnimateColor("bg", bg, motionHover))
 		// In a room, what cannot be shared is skipped there (#185).
 		apart := a.inTogether() && !shareable(tr)
-		if !tr.Playable() || apart {
+		if !a.queueSongPlayable(tr) || apart {
 			row.Opacity(0.4)
 		}
 		row.Children(func() {
@@ -154,7 +154,7 @@ func (a *app) queueRows(c *ui.Context, list *ui.ListState, at *int, look queueLo
 			})
 		})
 		if row.Clicked() && !playing {
-			if tr.Playable() {
+			if a.queueSongPlayable(tr) {
 				pl.Jump(i)
 			} else {
 				// It may play now, a membership renewed: the player takes

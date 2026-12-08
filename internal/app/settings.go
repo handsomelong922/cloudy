@@ -39,6 +39,8 @@ type settings struct {
 	// UnblockEnabled and UnblockSources control the optional third-party fallback.
 	UnblockEnabled bool     `json:"unblockEnabled"`
 	UnblockSources []string `json:"unblockSources"`
+	// UnblockMode is fast, ordered or quality; fast keeps the existing behavior.
+	UnblockMode string `json:"unblockMode,omitempty"`
 	// Appearance is light, dark, or system to follow the system.
 	Appearance string `json:"appearance"`
 	// Font is the font of the app's text (uiFonts): empty for the default.
