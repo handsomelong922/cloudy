@@ -58,8 +58,17 @@ jobs:
           fi
 
       - name: Generate release notes for the fork build
+        env:
+          SIGNED: ${{ steps.signing.outputs.ready }}
         run: |
           set -euo pipefail
+          # A signed stable release must be newer than any unsigned preview
+          # installed before the signing secret was configured.
+          if [ "$SIGNED" != "true" ]; then
+            preview_version="$(jq -r .version mygo.json)-preview.${GITHUB_RUN_NUMBER}"
+            jq --arg v "$preview_version" '.version = $v' mygo.json > mygo.json.tmp
+            mv mygo.json.tmp mygo.json
+          fi
           version="$(jq -r .version mygo.json)"
           {
             printf '# Cloudy UNM\n\n## %s\n\n' "$version"
