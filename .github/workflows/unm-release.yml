@@ -184,7 +184,9 @@ jobs:
               --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" \
               --title "Cloudy UNM ${version} (Windows/Linux)" \
               --notes "Windows can check, verify and install future updates from this fork only. Signed update archives and manifests are bundled in this release. Linux DEB installations update through the package manager. No external Node.js is required." \
-              --latest=false
+              --draft --latest=false
+            # Updaters never see an incomplete release; publish only after all assets upload.
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
           else
             tag="unm-preview-${GITHUB_RUN_NUMBER}"
             gh release create "$tag" release-assets/* \
