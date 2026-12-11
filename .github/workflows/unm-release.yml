@@ -3,18 +3,48 @@ name: Cloudy UNM Windows and Linux
 
 on:
   push:
-    branches: [feat/self-contained-unm]
+    branches: [feat/self-contained-unm, ci/unm-release-preflight-148]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: cloudy-unm-build-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  app-tests:
+    name: Linux app shard ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Use deterministic CJK fonts
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y fontconfig fonts-noto-cjk
+          fc-match -f '%{family}' 'Noto Sans CJK SC' | grep -q 'Noto Sans CJK SC'
+      # Match upstream's one-shard-per-runner scheduler. Running eight
+      # CPU-heavy renderer processes on one runner exhausted the shard deadline.
+      - name: Test this internal/app shard
+        run: go run ./scripts/testshard -n 8 -i ${{ matrix.shard }} -timeout 25m -times
+
   build:
+    needs: app-tests
+    if: github.ref == 'refs/heads/feat/self-contained-unm'
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 80
     # Missing key stops release: unsigned previews are forbidden.
@@ -105,8 +135,6 @@ jobs:
       - name: Test Go audio bridge and build both targets
         run: |
           set -euo pipefail
-          # The shards cover every internal/app test (as in upstream test.yml).
-          go run ./scripts/testshard -n 8 -timeout 25m
           go test -timeout 25m $(go list ./... | grep -v '/internal/app$')
           go vet ./internal/... ./scripts/...
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o /tmp/cloudy-check.exe .
