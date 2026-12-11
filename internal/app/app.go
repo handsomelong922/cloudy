@@ -153,6 +153,7 @@ type app struct {
 	tracksLeaving  bool                   // songs are leaving the list of songs
 	seen           map[string]*keyedSeen  // what keyed lists showed last (list_leave.go)
 	chorus         chorusState            // where songs' choruses are (chorus.go)
+	cadenza        cadenzaState           // 心象's layouts and choruses (ui_stage_cadenza.go)
 	toast          string                 // a message to show once
 	toastAs        string                 // what the toast says the state of, to take the place of the last
 	picked         pickedUp               // the song a login picked up, waiting to play
@@ -252,8 +253,11 @@ type app struct {
 	// is lyricClock for the desktop lyrics, whose frames come at times
 	// of their own.
 	lyricClock lyricClock
-	sweepLaid  [4]*sweepLayout
-	deskClock  lyricClock
+	// chisu is the page 尺素 last laid out, and chisuCam its camera.
+	chisu     *chisuPage
+	chisuCam  chisuCam
+	sweepLaid [4]*sweepLayout
+	deskClock lyricClock
 	// deskLit is how many characters of the line sung standing on the
 	// desktop have been sung, while it is laid out, or -1 (deskColumn).
 	deskLit float32
@@ -313,6 +317,8 @@ type app struct {
 	deskWin, miniWin      *mygo.Window       // the windows that float, once opened
 	splashed              bool               // the record has come in, as the app started
 	splashAt              time.Time          // when it started to
+	appIconKey            string             // which icon the taskbar or Dock was given (syncAppIcon)
+	customIconAt          time.Time          // when the listener's own icon was last chosen, to read it again
 	miniScrub             scrubState         // the progress of the mini window
 	morph                 floatMorph         // the player on its way to or from it
 	deskBtn               ui.Rect            // the player bar's button of the desktop lyrics, while it shows
@@ -561,8 +567,8 @@ func Run() error {
 		a.pl.LocalFile = a.localFileFor
 		a.noteDownloadsAtStart()
 		a.pl.Listened = func(t netease.Track, played time.Duration, ended bool) {
-			a.listened(t, played, ended)
-			a.keepListened(t, played, ended, time.Now())
+			told := a.listened(t, played, ended)
+			a.keepListened(t, played, ended, told, time.Now())
 			a.remember(t, played, ended)
 			if ended {
 				a.together.natural = true
@@ -677,6 +683,9 @@ func Run() error {
 		// A version that came out since the app last ran shows soon after
 		// it opens, and one a day after that, if the listener asks for it.
 		a.noteVersion(mygo.App.Version())
+		// A window restored in full screen (by a run that ended in it) is
+		// known to be, so that F11 takes it out.
+		a.npFull = a.win.IsFullScreen()
 		go a.autoCheckUpdates()
 		if shotHook != nil {
 			shotHook(a)
@@ -711,6 +720,9 @@ func Run() error {
 		a.stopAutomation()
 		a.closeSongRecognition()
 		a.closePrivateMessages()
+		// Out of full screen before the window's state is kept, or the
+		// next run opens in it.
+		a.setNpFull(false)
 		a.quitting = true
 		keep()
 	})

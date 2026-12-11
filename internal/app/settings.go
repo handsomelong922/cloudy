@@ -290,6 +290,8 @@ type settings struct {
 	// whatever its style.
 	StageSparks bool `json:"stageSparks,omitempty"`
 	StageHiRes  bool `json:"stageHiRes,omitempty"`
+	// Chisu is how 尺素 writes (stage_chisu.go), as its menu sets it.
+	Chisu chisuTune `json:"chisu,omitzero"`
 	// Volume is where the volume was left, from 0 to 1.
 	Volume float64 `json:"volume"`
 	// Normalize evens out the loudness of tracks, by what NetEase
@@ -338,6 +340,9 @@ type settings struct {
 	// AppIcon is where the app's icon shows on macOS (appIcons); elsewhere
 	// it is always in the notification area.
 	AppIcon string `json:"appIcon"`
+	// IconLook is the app's icon as it runs (iconLooks): "" the gradient,
+	// "solid", or "custom", the listener's own picture.
+	IconLook string `json:"iconLook,omitempty"`
 	// Captions writes down episodes as they play, for their captions,
 	// once the listener has downloaded the model.
 	Captions bool `json:"captions"`

@@ -2,7 +2,7 @@
   "name": "Cloudy",
   "identifier": "io.github.nya-owo.cloud-nya",
   "slug": "cloudy",
-  "version": "1.4.7",
+  "version": "1.4.8",
   "out": "build",
   "fileAssociations": [
     {
@@ -25,7 +25,7 @@
   "updates": {
     "publicKey": "vMSCsW1KtGwf55vxwGu4myXgZy561W2bJfViYAoSMNc=",
     "github": "handsomelong922/cloudy",
-    "deltas": 3,
+    "deltas": 0,
     "tagPrefix": "unm-v"
   },
   "macos": {

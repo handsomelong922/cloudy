@@ -126,13 +126,20 @@ func (a *app) stage(c *ui.Context, tr *netease.Track, accent ui.Color) {
 	cur := lyrics.Index(lines, pos)
 	// Under a hot comment there is nothing to move: the quiet asks for
 	// the frame where it ends.
-	if pl.Playing() && !(quiet && dim > 0.98) {
+	if pl.Playing() && !(quiet && dim > 0.98) && a.settings.StageStyle != "chisu" {
 		// 倾诉 shows a part of a line a little before it is sung.
 		lead := 80 * time.Millisecond
-		if a.settings.StageStyle == "tilt" {
+		switch a.settings.StageStyle {
+		case "tilt":
 			lead = tiltLead
+		case "cadenza":
+			lead = cadenzaLead
 		}
 		stageNextFrame(c, lines, cur, pos, lead)
+		if a.settings.StageStyle == "cadenza" && cur >= 0 && !stageBreak(lines, cur, pos) && a.motion != motionOff {
+			// 心象's cloud floats all through a line.
+			c.AnimationFrame()
+		}
 	}
 
 	box.Children(func() {
@@ -143,7 +150,8 @@ func (a *app) stage(c *ui.Context, tr *netease.Track, accent ui.Color) {
 			// this line has one, for the rows not to jump from line to line
 			// (#118).
 			foot := float32(0)
-			if a.settings.StageStyle == "partita" {
+			// So does 心象's cloud.
+			if a.settings.StageStyle == "partita" || a.settings.StageStyle == "cadenza" {
 				foot = stageFootRoom(a.settings.LyricTrans || a.settings.LyricRoman)
 			}
 			lb := ui.Box(c.Key("lines")).Absolute().Top(0).Left(0).Right(0).Bottom(foot).PassThrough()
@@ -154,6 +162,11 @@ func (a *app) stage(c *ui.Context, tr *netease.Track, accent ui.Color) {
 				room = ui.Rect{W: w, H: h - foot}
 			}
 			lb.Children(func() {
+				// 尺素 writes the whole song on one page.
+				if a.settings.StageStyle == "chisu" {
+					a.chisuStage(c, lines, pos, accent)
+					return
+				}
 				// The line before goes as the new one comes.
 				if cur > 0 {
 					gone := float32((pos - lines[cur].At).Seconds()) / 0.4
@@ -164,8 +177,7 @@ func (a *app) stage(c *ui.Context, tr *netease.Track, accent ui.Color) {
 				switch {
 				case cur < 0:
 					a.interlude(c, pos, 0, lines[0].At)
-				case cur+1 < len(lines) && pos > lines[cur].End+time.Second && lines[cur+1].At-lines[cur].End > 4*time.Second:
-					// A long break before the next line.
+				case stageBreak(lines, cur, pos):
 					a.interlude(c, pos, lines[cur].End, lines[cur+1].At)
 				default:
 					a.stageLine(c, &lines[cur], pos, f, w, h, room, 1, accent)
@@ -179,12 +191,19 @@ func (a *app) stage(c *ui.Context, tr *netease.Track, accent ui.Color) {
 				} else if cur >= 0 && lines[cur].Roman != "" && a.settings.LyricRoman {
 					ui.Text(c.Key("roman"), lines[cur].Roman).FontSize(18).FontWeight(600).TextColor(white.Alpha(0.72)).TextAlign(ui.Center)
 				}
-				if cur+1 < len(lines) {
+				// 尺素 keeps what is not sung yet unseen.
+				if cur+1 < len(lines) && a.settings.StageStyle != "chisu" {
 					ui.Text(c.Key("next"), lines[cur+1].Text).FontSize(14).TextColor(white.Alpha(0.32)).TextAlign(ui.Center).SingleLine()
 				}
 			})
 		})
 	})
+}
+
+// stageBreak says the stage is in a long break before the line after
+// cur, showing the interlude.
+func stageBreak(lines []lyrics.Line, cur int, pos time.Duration) bool {
+	return cur+1 < len(lines) && pos > lines[cur].End+time.Second && lines[cur+1].At-lines[cur].End > 4*time.Second
 }
 
 // stageFootRoom is the height along the stage's foot its lines keep clear
@@ -241,6 +260,9 @@ func (a *app) stageLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, w, 
 		return
 	case "tilt":
 		tiltLine(c, l, pos, w, fade, accent, a.settings.StageSparks)
+		return
+	case "cadenza":
+		a.cadenzaLine(c, l, pos, room, fade, accent)
 		return
 	}
 	seed := float64(l.At / time.Millisecond)

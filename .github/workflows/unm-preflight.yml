@@ -1,0 +1,89 @@
+# Isolated, secret-free candidate verification. Never publishes or writes a branch.
+name: Cloudy UNM candidate preflight
+
+on:
+  push:
+    branches: [sync/upstream-20261211-candidate]
+  pull_request:
+    branches: [feat/self-contained-unm]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudy-unm-preflight-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source-and-helper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Use a deterministic CJK font for Linux glyph regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y fontconfig fonts-noto-cjk
+          fc-match -f '%{family}' 'Noto Sans CJK SC' | grep -q 'Noto Sans CJK SC'
+
+      - name: Verify candidate trust, version, sources, and no deltas
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --tags origin
+          baseline="$(git tag -l 'unm-v[0-9]*' --sort=-v:refname | head -n 1)"
+          test -n "$baseline"
+          old="$(git show "${baseline}:mygo.json" | jq -r .updates.publicKey)"
+          new="$(jq -r .updates.publicKey mygo.json)"
+          test "$old" = "$new" && test -n "$old"
+          test "$(jq -r .updates.github mygo.json)" = "$GITHUB_REPOSITORY"
+          test "$(jq -r .updates.tagPrefix mygo.json)" = "unm-v"
+          test "$(jq -r '.updates.deltas // 0' mygo.json)" = 0
+          dpkg --compare-versions "$(jq -r .version mygo.json)" gt "${baseline#unm-v}"
+          echo "Historic signed-release trust unchanged."
+      - name: Formatting is already committed
+        run: |
+          set -euo pipefail
+          missing="$(gofmt -l .)"
+          if [ -n "$missing" ]; then
+            printf '%s\n' "$missing"
+            exit 1
+          fi
+      - name: Run all internal/app tests across isolated shards
+        run: go run ./scripts/testshard -n 8 -timeout 25m
+      - name: Run remaining Go tests and vet
+        run: |
+          set -euo pipefail
+          go test -timeout 25m $(go list ./... | grep -v '/internal/app$')
+          go vet ./internal/... ./scripts/...
+      - name: Cross compile both targets at same candidate revision
+        run: |
+          set -euo pipefail
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o /tmp/cloudy-candidate-windows.exe .
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /tmp/cloudy-candidate-linux .
+      - name: Build and self-test bundled UNM helpers without signing keys
+        working-directory: unm-helper
+        run: |
+          set -euo pipefail
+          npm install --no-audit --no-fund
+          npm test
+          mkdir -p dist
+          ./node_modules/.bin/pkg bridge.js -t node24-win-x64 -o dist/unm-helper.exe
+          ./node_modules/.bin/pkg bridge.js -t node24-linux-x64 -o dist/unm-helper
+          chmod +x dist/unm-helper
+          dist/unm-helper --self-test | tee /tmp/unm-helper-test.json
+          grep -q '"selfTest":true' /tmp/unm-helper-test.json
+          test -s dist/unm-helper.exe
+          test -s dist/unm-helper
+          stat -c '%n %s bytes' dist/unm-helper.exe dist/unm-helper
