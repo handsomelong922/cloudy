@@ -35,8 +35,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y fontconfig fonts-noto-cjk
-          echo "FONTCONFIG_FILE=$GITHUB_WORKSPACE/tools/unm-ci-fontconfig.conf" >> "$GITHUB_ENV"
-          FONTCONFIG_FILE="$GITHUB_WORKSPACE/tools/unm-ci-fontconfig.conf" fc-match -f '%{family}' sans-serif | grep -q 'Noto Sans CJK SC'
+          fc-match -f '%{family}' 'Noto Sans CJK SC' | grep -q 'Noto Sans CJK SC'
 
       - name: Verify candidate trust, version, sources, and no deltas
         shell: bash

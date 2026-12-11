@@ -6,6 +6,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -136,6 +137,11 @@ func TestDeskFlyFrames(t *testing.T) {
 func TestDeskStandingLitDownTheGlyph(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()
+	// Explicitly choose a CJK font on Linux so the pixel assertion measures
+	// the glyph, not platform-dependent fallback font metrics.
+	if runtime.GOOS == "linux" {
+		a.settings.DeskFont = "sys:Noto Sans CJK SC"
+	}
 	look := a.deskLookOf("plain")
 	look.unsung, look.sung, look.edge = ui.RGB(0, 0, 255), ui.RGB(255, 0, 0), ui.Color{}
 	a.deskLit = 0.5
