@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          persist-credentials: true
+          persist-credentials: false
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -30,18 +30,15 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Format only touched Go files
+      - name: Require checked-in gofmt (never rewrite publishing branch)
         run: |
           set -euo pipefail
-          gofmt -w internal/unblock/*.go internal/app/unblock*.go internal/app/settings.go internal/app/ui_settings.go internal/player/unblock.go internal/player/player.go \
+          bad="$(gofmt -l internal/unblock/*.go internal/app/unblock*.go internal/app/settings.go internal/app/ui_settings.go internal/player/unblock.go internal/player/player.go \
             internal/player/cache.go internal/netease/netease.go internal/app/unblock.go \
-            internal/app/app.go internal/app/ui_pages.go
-          if ! git diff --quiet; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add internal
-            git commit -m "style: gofmt minimal UNM integration"
-            git push origin HEAD:"${GITHUB_REF_NAME}"
+            internal/app/app.go internal/app/ui_pages.go)"
+          if [ -n "$bad" ]; then
+            printf '::error::Go source requires formatting before releasing:\n%s\n' "$bad"
+            exit 1
           fi
 
       - name: Detect signing key
@@ -54,26 +51,41 @@ jobs:
             echo "Fork signing key available; signed update assets are required."
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::MYGO_UPDATER_PRIVATE_KEY is missing: only an unsigned installer preview will be published."
+            echo "::error::MYGO_UPDATER_PRIVATE_KEY missing: abort; unsigned preview publishing is forbidden."
+            exit 1
           fi
 
-      - name: Generate release notes for the fork build
-        env:
-          SIGNED: ${{ steps.signing.outputs.ready }}
+      - name: Check last signed tag, source, and historic trusted public key
         run: |
           set -euo pipefail
-          # A signed stable release must be newer than any unsigned preview
-          # installed before the signing secret was configured.
-          if [ "$SIGNED" != "true" ]; then
-            preview_version="$(jq -r .version mygo.json)-preview.${GITHUB_RUN_NUMBER}"
-            jq --arg v "$preview_version" '.version = $v' mygo.json > mygo.json.tmp
-            mv mygo.json.tmp mygo.json
-          fi
+          git fetch --tags origin
+          previous_tag="$(git tag -l 'unm-v[0-9]*' --sort=-v:refname | head -n 1)"
+          test -n "$previous_tag" || { echo "::error::No signed baseline tag"; exit 1; }
+          version="$(jq -r .version mygo.json)"
+          previous_version="${previous_tag#unm-v}"
+          [[ "$version" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]] || { echo "::error::Non-final semantic version"; exit 1; }
+          dpkg --compare-versions "$version" gt "$previous_version" || {
+            echo "::error::Candidate version must exceed the signed baseline"; exit 1;
+          }
+          test "$(jq -r .updates.github mygo.json)" = "$GITHUB_REPOSITORY"
+          test "$(jq -r .updates.tagPrefix mygo.json)" = "unm-v"
+          test "$(jq -r '.updates.deltas // 0' mygo.json)" = 0
+          previous_key="$(git show "${previous_tag}:mygo.json" | jq -r .updates.publicKey)"
+          candidate_key="$(jq -r .updates.publicKey mygo.json)"
+          test -n "$previous_key" && test "$candidate_key" = "$previous_key" || {
+            echo "::error::Unexpected public key rotation; would break installed clients"; exit 1;
+          }
+          jq --arg key "$previous_key" '.updates.publicKey = $key' mygo.json > /tmp/cloudy-historical-trust.json
+          echo "Candidate metadata matches prior signed release trust and source."
+
+      - name: Generate release notes for the fork build
+        run: |
+          set -euo pipefail
           version="$(jq -r .version mygo.json)"
           {
-            printf '# Cloudy UNM\n\n## %s\n\n' "$version"
-            printf -- '- 保留 Cloudy 与 UnblockNeteaseMusic 灰色歌曲播放、音源选择、优先级及播放列表支持。\n'
-            printf -- '- Windows 自动更新只从 handsomelong922/cloudy 获取，经 Ed25519 签名校验后才安装。\n'
+            printf '# Cloudy UNM\\n\\n## %s\\n\\n' "$version"
+            printf -- '- 保留 Cloudy 与 UnblockNeteaseMusic 灰色歌曲播放、音源选择、优先级及播放列表支持。\\n'
+            printf -- '- Windows 自动更新只从 handsomelong922/cloudy 获取，经 Ed25519 签名校验后才安装。\\n'
           } > CHANGELOG.md
 
       - name: Install UNM and standalone packager
@@ -85,8 +97,9 @@ jobs:
       - name: Test Go audio bridge and build both targets
         run: |
           set -euo pipefail
-          go test -timeout 20m ./internal/unblock ./internal/player ./internal/netease ./tools/unm-verify
-          go vet ./internal/unblock ./internal/player ./internal/app
+          go test -timeout 30m ./internal/app
+          go test -timeout 30m ./...
+          go vet ./internal/...
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o /tmp/cloudy-check.exe .
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /tmp/cloudy-check .
 
@@ -152,13 +165,13 @@ jobs:
             tar -tzf "$archive" > "/tmp/${target}-archive-files.txt"
             grep -q "unm-helper" "/tmp/${target}-archive-files.txt"
             expected="https://github.com/${GITHUB_REPOSITORY}/releases/download/unm-v${version}/$(basename "$archive")"
-            jq -e --arg v "$version" --arg url "$expected"               '.version == $v and .url == $url and (.signature | type == "string" and length > 20) and .size > 0' "$manifest"
+            jq -e --arg v "$version" --arg url "$expected" '.version == $v and .url == $url and (.signature | type == "string" and length > 20) and .size > 0 and ((.deltas // []) | length == 0) and ((.patches // []) | length == 0)' "$manifest"
             test "$(jq -r .size "$manifest")" = "$(stat -c %s "$archive")"
             cp "$manifest" "$archive" release-assets/
           done
           test "$(find release-assets -maxdepth 1 -name 'update-*.json' | wc -l)" -eq 2
           # A non-empty signature is insufficient: reject wrong/rotated private keys.
-          go run ./tools/unm-verify -config mygo.json -assets release-assets -repository "$GITHUB_REPOSITORY"
+          go run ./tools/unm-verify -config /tmp/cloudy-historical-trust.json -assets release-assets -repository "$GITHUB_REPOSITORY"
 
       - name: Keep both verified installers as downloadable Actions artifacts
         uses: actions/upload-artifact@v4
@@ -168,33 +181,23 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish fork-signed release or unsigned preview
+      - name: Publish verified fork-signed release
         if: github.ref_name == 'feat/self-contained-unm'
         env:
           GH_TOKEN: ${{ github.token }}
-          SIGNED: ${{ steps.signing.outputs.ready }}
         run: |
           set -euo pipefail
           version="$(jq -r .version mygo.json)"
-          if [ "$SIGNED" = "true" ]; then
-            tag="unm-v${version}"
-            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-              echo "::error::Signed version $tag already exists. Bump mygo.json version before publishing again."
-              exit 1
-            fi
-            gh release create "$tag" release-assets/* \
-              --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" \
-              --title "Cloudy UNM ${version} (Windows/Linux)" \
-              --notes "Windows can check, verify and install future updates from this fork only. Signed update archives and manifests are bundled in this release. Linux DEB installations update through the package manager. No external Node.js is required." \
-              --draft --latest=false
-            # Updaters never see an incomplete release; publish only after all assets upload.
-            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
-          else
-            tag="unm-preview-${GITHUB_RUN_NUMBER}"
-            gh release create "$tag" release-assets/* \
-              --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" \
-              --title "Cloudy UNM unsigned preview ${GITHUB_RUN_NUMBER}" \
-              --notes "This installer embeds the fork update URL and verification key, but automatic updates only become available after the repository owner configures the MYGO_UPDATER_PRIVATE_KEY secret and publishes a signed unm-v* release. Linux DEB installations update via the package manager." \
-              --prerelease --latest=false
+          tag="unm-v${version}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::Signed version $tag already exists. Bump mygo.json version before publishing again."
+            exit 1
           fi
-          echo "Published $tag"
+          gh release create "$tag" release-assets/* \
+            --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" \
+            --title "Cloudy UNM ${version} (Windows/Linux)" \
+            --notes "Windows can check, verify and install future updates from this fork only. Signed update archives and manifests are bundled in this release. Linux DEB installations update through the package manager. No external Node.js is required." \
+            --draft --latest=false
+          # Updaters never see an incomplete release.
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+          echo "Published verified $tag"
