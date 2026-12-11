@@ -1,0 +1,44 @@
+name: Upstream sync isolated merge diagnostics
+on:
+  push:
+    branches: [sync/upstream-20261211-candidate]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  merge-diagnostics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Attempt upstream merge without publishing or secrets
+        shell: bash
+        run: |
+          set -uo pipefail
+          git config user.name "cloudy-sync-preflight"
+          git config user.email "cloudy-sync-preflight@users.noreply.github.com"
+          git remote add upstream https://github.com/nya-owo/cloudy.git
+          git fetch --no-tags upstream main
+          echo "BASE=$(git rev-parse HEAD)"
+          echo "UPSTREAM=$(git rev-parse FETCH_HEAD)"
+          test "$(git rev-parse FETCH_HEAD)" = "ebc587c46d052415975e89c8aa5f2c7a9bf6cac4" || {
+            echo "::error::Upstream moved; refresh refs before continuing"; exit 1;
+          }
+          if git merge --no-commit --no-ff FETCH_HEAD; then
+            echo "NO_MERGE_CONFLICTS"
+          else
+            echo "CONFLICTED_FILES_BEGIN"
+            git diff --name-only --diff-filter=U
+            echo "CONFLICTED_FILES_END"
+            for f in $(git diff --name-only --diff-filter=U); do
+              echo "CONFLICT_MARKERS_FILE $f"
+              grep -n -E '^(<<<<<<<|=======|>>>>>>>)' "$f" || true
+            done
+            exit 1
+          fi
+          echo "Merged source tree only; no commit or push."
