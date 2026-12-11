@@ -106,9 +106,10 @@ jobs:
       - name: Test Go audio bridge and build both targets
         run: |
           set -euo pipefail
-          go test -timeout 30m ./internal/app
-          go test -timeout 30m ./...
-          go vet ./internal/...
+          # The shards cover every internal/app test (as in upstream test.yml).
+          go run ./scripts/testshard -n 8 -timeout 25m
+          go test -timeout 25m $(go list ./... | grep -v '/internal/app$')
+          go vet ./internal/... ./scripts/...
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o /tmp/cloudy-check.exe .
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /tmp/cloudy-check .
 

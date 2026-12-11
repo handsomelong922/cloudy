@@ -61,12 +61,12 @@ jobs:
             printf '%s\n' "$missing"
             exit 1
           fi
-      - name: Explicitly run all internal/app regression tests
-        run: go test -timeout 30m ./internal/app
-      - name: Run all Go tests and vet
+      - name: Run all internal/app tests across isolated shards
+        run: go run ./scripts/testshard -n 8 -timeout 25m
+      - name: Run remaining Go tests and vet
         run: |
           set -euo pipefail
-          go test -timeout 30m ./...
+          go test -timeout 25m $(go list ./... | grep -v '/internal/app$')
           go vet ./internal/... ./scripts/...
       - name: Cross compile both targets at same candidate revision
         run: |
