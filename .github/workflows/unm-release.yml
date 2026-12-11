@@ -17,7 +17,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 80
-    # Without the key, publish only unsigned previews.
+    # Missing key stops release: unsigned previews are forbidden.
     # Only the detection and signing steps may access the signing secret.
     steps:
       - uses: actions/checkout@v7
@@ -63,7 +63,7 @@ jobs:
           test -n "$previous_tag" || { echo "::error::No signed baseline tag"; exit 1; }
           version="$(jq -r .version mygo.json)"
           previous_version="${previous_tag#unm-v}"
-          [[ "$version" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]] || { echo "::error::Non-final semantic version"; exit 1; }
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Non-final semantic version"; exit 1; }
           dpkg --compare-versions "$version" gt "$previous_version" || {
             echo "::error::Candidate version must exceed the signed baseline"; exit 1;
           }
@@ -83,9 +83,9 @@ jobs:
           set -euo pipefail
           version="$(jq -r .version mygo.json)"
           {
-            printf '# Cloudy UNM\\n\\n## %s\\n\\n' "$version"
-            printf -- '- 保留 Cloudy 与 UnblockNeteaseMusic 灰色歌曲播放、音源选择、优先级及播放列表支持。\\n'
-            printf -- '- Windows 自动更新只从 handsomelong922/cloudy 获取，经 Ed25519 签名校验后才安装。\\n'
+            printf '# Cloudy UNM\n\n## %s\n\n' "$version"
+            printf -- '- 保留 Cloudy 与 UnblockNeteaseMusic 灰色歌曲播放、音源选择、优先级及播放列表支持。\n'
+            printf -- '- Windows 自动更新只从 handsomelong922/cloudy 获取，经 Ed25519 签名校验后才安装。\n'
           } > CHANGELOG.md
 
       - name: Install UNM and standalone packager
