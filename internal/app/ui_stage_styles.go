@@ -17,11 +17,14 @@ import (
 // its classic (ui_stage.go); 云阶, which stacks a line in staggered rows,
 // each springing in as it is sung; and 倾诉, which breaks a line into a
 // few large lines, one of them leaning, its characters swelling as they
-// are sung.
+// are sung; and 心象, which scatters a line into a cloud about one word
+// (ui_stage_cadenza.go). 尺素 is Cloudy's own (stage_chisu.go).
 var stageStyles = []struct{ id, label string }{
 	{"", "流光"},
 	{"partita", "云阶"},
 	{"tilt", "倾诉"},
+	{"chisu", "尺素"},
+	{"cadenza", "心象"},
 }
 
 // stageStyleButton names the stage's style, and opens the menu of the
@@ -54,10 +57,14 @@ func (a *app) stageStyleButton(c *ui.Context) {
 			a.settings.save()
 		}})
 	}
-	a.menuBelow(b, false, [][]menuAction{styles, {{label: "火花", checked: a.settings.StageSparks, do: func() {
+	groups := [][]menuAction{styles}
+	if a.settings.StageStyle == "chisu" {
+		groups = append(groups, a.chisuMenu())
+	}
+	a.menuBelow(b, false, append(groups, []menuAction{{label: "火花", checked: a.settings.StageSparks, do: func() {
 		a.settings.StageSparks = !a.settings.StageSparks
 		a.settings.save()
-	}}, {label: "更多歌词设置…", do: func() { a.openSettingsAt(settingsLyrics) }}}}, nil)
+	}}, {label: "更多歌词设置…", do: func() { a.openSettingsAt(settingsLyrics) }}}), nil)
 }
 
 // sparkTime is how long a word's sparks fly.

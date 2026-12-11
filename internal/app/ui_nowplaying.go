@@ -350,13 +350,13 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *netease.Track, art *artwork, acc
 		// Calm, the room under the column for the lyrics' tools is gone.
 		foot := lerp(npRowFoot, npCalmFoot, lay)
 		padX := npSideX(w)
-		// The comments, out, take their room from the pane's right, where
-		// the window has it to spare.
-		padR := padX + a.npDrawer*npDrawerRoom(w)
-		a.more.npPaneW = w - padX - padR - side - npGapX(w)
+		// The comments, out, come over the pane rather than take its room:
+		// the lyrics keep the width, and the lines, they had without them
+		// (the user, 2026-12-08: the drawer pushed them to the middle).
+		a.more.npPaneW = w - 2*padX - side - npGapX(w)
 		tabs := npTabsRow(c, w)
 		npFade(reveal(tabs, pointerIn), npCalmFade(calm)).Children(func() { a.paneTabs(c, tabs) })
-		row := ui.Row(c.Key("np-row")).Grow(1).Padding(0, padR, foot, padX).Gap(npGapX(w)).AlignItems(ui.Stretch)
+		row := ui.Row(c.Key("np-row")).Grow(1).Padding(0, padX, foot, padX).Gap(npGapX(w)).AlignItems(ui.Stretch)
 		row.Children(func() {
 			var coverTop float32
 			var volume ui.Element
@@ -591,8 +591,8 @@ func (a *app) npInfo(c *ui.Context, tr *netease.Track, titleSize float32) {
 	})
 }
 
-// npActions are the heart, the comments and, in a room, the two listening,
-// by what plays.
+// npActions are the heart, the comments, in a room the two listening, and
+// 添加到歌单, by what plays.
 func (a *app) npActions(c *ui.Context, tr *netease.Track, size float32) {
 	a.likeCountButton(c.Key("like"), tr, size, white.Alpha(0.7))
 	a.commentCountButton(c.Key("comment-count"), tr, size, white.Alpha(0.7))
@@ -601,7 +601,7 @@ func (a *app) npActions(c *ui.Context, tr *netease.Track, size float32) {
 		// does too).
 		a.togetherAvatars(c.Key("together"), size, white, ui.RGB(40, 36, 46))
 	}
-	a.dislikeButton(c, tr, size, white.Alpha(0.7))
+	a.npAddButton(c, tr, size, white.Alpha(0.7))
 }
 
 // npControls are the progress, the times by it, play and the volume, under
@@ -845,7 +845,7 @@ func (a *app) stageBar(c *ui.Context, tr *netease.Track, art *artwork, accent ui
 				})
 				a.likeCountButton(c.Key("like"), tr, 17, white.Alpha(0.6))
 				a.commentCountButton(c.Key("comment-count"), tr, 17, white.Alpha(0.6))
-				a.dislikeButton(c, tr, 17, white.Alpha(0.6))
+				a.npAddButton(c, tr, 17, white.Alpha(0.6))
 				a.songMenu(c.Key("more"), tr, 17, white.Alpha(0.6)).Margin(0, 0, 0, -10)
 			})
 			a.transport(c, white, white.Alpha(0.45), white, 22)
@@ -1140,7 +1140,8 @@ func (a *app) timedLines(c *ui.Context, scroll ui.Element, lines []lyrics.Line, 
 				}
 				a.placeLine(line, st, view, lag)
 				line.AnimatePose(ui.Pose{Scale: scale}, a.npLineMotion())
-				glows := on && a.settings.NpLight && !st.quiet
+				lights := a.settings.NpLight && !st.quiet
+				glows := on && lights
 				line.Children(func() {
 					// The line fades as a pose, in frames that only paint, rather
 					// than building the view at the display's rate as it does.
@@ -1200,11 +1201,19 @@ func (a *app) timedLines(c *ui.Context, scroll ui.Element, lines []lyrics.Line, 
 					// the text: in it, the depth blur clearing as the line came on
 					// cut the glow to the text's box, a hard-edged block for the
 					// first 0.3 s of each line (test.41).
-					if glows && hasSung {
+					// It is there, faded out, before the line is sung, and comes
+					// in on the text's own curve as the line does: built only
+					// then, it showed at once, at its full light while the text
+					// was still coming in faint, the glow ahead of the line.
+					if lights && hasSung {
 						if sb, lb := sungAt.LayoutBounds(), line.LayoutBounds(); sb.W > 0 && sb.H > 0 {
-							ui.Box(c.Key("glow-at")).Absolute().Left(sb.X-lb.X).Top(sb.Y-lb.Y).Size(sb.W, sb.H).PassThrough().Children(func() {
-								a.lineGlow(c, l, st)
-							})
+							at := ui.Box(c.Key("glow-at")).Absolute().Left(sb.X-lb.X).Top(sb.Y-lb.Y).Size(sb.W, sb.H).PassThrough()
+							fade := float32(1)
+							if glows {
+								fade = 0
+								at.Children(func() { a.lineGlow(c, l, st) })
+							}
+							at.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: 380 * time.Millisecond})
 						}
 					}
 				})
