@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -44,7 +45,11 @@ func TestUploadQueue(t *testing.T) {
 	if a.up.queue.running == nil || a.up.queue.running.Title != "甲" || len(a.up.queue.waiting) != 1 {
 		t.Fatalf("job %+v queue %+v", a.up.queue.running, a.up.queue.waiting)
 	}
-	a.queueUploads([]cloudUpload{{Path: `c:\music\B.FLAC`}}, 0)
+	duplicate := songs[1].Path
+	if runtime.GOOS == "windows" {
+		duplicate = `c:\music\B.FLAC`
+	}
+	a.queueUploads([]cloudUpload{{Path: duplicate}}, 0)
 	if len(a.up.queue.waiting) != 1 || a.toast != "这些歌曲已经在上传列表里" {
 		t.Fatalf("queued twice: %+v, toast %q", a.up.queue.waiting, a.toast)
 	}
