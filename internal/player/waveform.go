@@ -3,6 +3,7 @@ package player
 import (
 	"context"
 	"math"
+	"strconv"
 	"sync"
 	"time"
 
@@ -41,6 +42,9 @@ func (p *Player) Wave() (v [WaveBuckets]float32, filled int) {
 		return v, 0
 	}
 	key := loudKey(*t, p.infoPath())
+	if p.info != nil && p.info.Source != "" {
+		key = "unm-playback:" + strconv.FormatUint(uint64(p.gen), 10)
+	}
 	if key == "" {
 		return v, 0
 	}

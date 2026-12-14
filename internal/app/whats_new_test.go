@@ -71,3 +71,13 @@ func TestNoteVersion(t *testing.T) {
 		t.Error("a development build said what's new")
 	}
 }
+
+// A manual installation fetches and links to the same fork release as the updater.
+func TestForkReleaseNotesRoute(t *testing.T) {
+	if got := releaseNotesPath("v1.5.1"); got != "handsomelong922/cloudy/releases/tags/unm-v1.5.1" {
+		t.Errorf("API path: %s", got)
+	}
+	if got := releaseNotesWebURL("1.5.1"); got != "https://github.com/handsomelong922/cloudy/releases/tag/unm-v1.5.1" {
+		t.Errorf("browser URL: %s", got)
+	}
+}

@@ -3,7 +3,7 @@ name: Cloudy UNM candidate preflight
 
 on:
   push:
-    branches: [sync/upstream-20261211-candidate]
+    branches: ['sync/cloudy-unm-*']
   pull_request:
     branches: [feat/self-contained-unm]
 
@@ -15,6 +15,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  app-tests:
+    name: Candidate Linux app shard ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Use deterministic CJK fonts
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y fontconfig fonts-noto-cjk
+          fc-match -f '%{family}' 'Noto Sans CJK SC' | grep -q 'Noto Sans CJK SC'
+      - name: Test this internal/app shard
+        run: go run ./scripts/testshard -n 8 -i ${{ matrix.shard }} -timeout 25m -times
+
   source-and-helper:
     runs-on: ubuntu-latest
     timeout-minutes: 80
@@ -60,8 +83,6 @@ jobs:
             printf '%s\n' "$missing"
             exit 1
           fi
-      - name: Run all internal/app tests across isolated shards
-        run: go run ./scripts/testshard -n 8 -timeout 25m
       - name: Run remaining Go tests and vet
         run: |
           set -euo pipefail

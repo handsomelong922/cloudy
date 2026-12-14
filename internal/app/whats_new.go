@@ -41,10 +41,21 @@ type whatsNewState struct {
 // releaseRepo is where the releases, and their notes, are.
 const releaseRepo = "nya-owo/cloudy"
 
+func releaseNotesPath(version string) string {
+	if forkOnlyUpdateFeed {
+		return "handsomelong922/cloudy/releases/tags/unm-" + releaseTag(version)
+	}
+	return releaseRepo + "/releases/tags/" + releaseTag(version)
+}
+
+func releaseNotesWebURL(version string) string {
+	return "https://github.com/" + strings.Replace(releaseNotesPath(version), "/releases/tags/", "/releases/tag/", 1)
+}
+
 // fetchReleaseNotes asks GitHub for the notes of version's release, for an
 // update the app did not install itself; tests swap it.
 var fetchReleaseNotes = func(ctx context.Context, version string) (string, error) {
-	url := "https://api.github.com/repos/" + releaseRepo + "/releases/tags/" + releaseTag(version)
+	url := "https://api.github.com/repos/" + releaseNotesPath(version)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", err
@@ -96,6 +107,7 @@ func (a *app) noteVersion(current string) {
 	if !updated {
 		return
 	}
+	a.noteGroup()
 	w := &a.whatsNew
 	held := a.channel.asking
 	*w = whatsNewState{open: !held, held: held, back: back, version: current, notes: notes, cover: cover, try: try}
@@ -176,7 +188,7 @@ func (a *app) whatsNewDialog(c *ui.Context) {
 				a.nowPlaying, a.npPane = true, paneAnalysis
 			}
 			if !w.loading && w.notes == "" && settingButton(c.Key("github"), ink, "在 GitHub 查看", nil, false, false).Clicked() {
-				mygo.Shell.OpenExternal("https://github.com/" + releaseRepo + "/releases/tag/" + releaseTag(w.version))
+				mygo.Shell.OpenExternal(releaseNotesWebURL(w.version))
 			}
 			if primaryButton(c.Key("ok"), "知道了", nil, p, false).Clicked() {
 				w.open = false
