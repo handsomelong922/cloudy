@@ -44,11 +44,11 @@ jobs:
     needs: app-tests
     if: github.ref == 'refs/heads/feat/self-contained-unm'
     permissions:
-      contents: write
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 80
     # Missing key stops release: unsigned previews are forbidden.
-    # Only the detection and signing steps may access the signing secret.
+    # Only the standalone signing step receives the signing secret.
     steps:
       - uses: actions/checkout@v7
         with:
@@ -72,59 +72,12 @@ jobs:
         run: |
           set -euo pipefail
           bad="$(gofmt -l internal/unblock/*.go internal/app/unblock*.go internal/app/settings.go internal/app/ui_settings.go internal/player/unblock.go internal/player/player.go \
-            internal/player/cache.go internal/netease/netease.go internal/app/unblock.go \
+            internal/player/cache.go internal/app/unblock.go \
             internal/app/app.go internal/app/ui_pages.go)"
           if [ -n "$bad" ]; then
             printf '::error::Go source requires formatting before releasing:\n%s\n' "$bad"
             exit 1
           fi
-
-      - name: Detect signing key
-        id: signing
-        env:
-          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
-        run: |
-          if [ -n "${MYGO_UPDATER_PRIVATE_KEY:-}" ]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-            echo "Fork signing key available; signed update assets are required."
-          else
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::error::MYGO_UPDATER_PRIVATE_KEY missing: abort; unsigned preview publishing is forbidden."
-            exit 1
-          fi
-
-      - name: Check last signed tag, source, and historic trusted public key
-        run: |
-          set -euo pipefail
-          git fetch --tags origin
-          previous_tag="$(git tag -l 'unm-v[0-9]*' --sort=-v:refname | head -n 1)"
-          test -n "$previous_tag" || { echo "::error::No signed baseline tag"; exit 1; }
-          version="$(jq -r .version mygo.json)"
-          previous_version="${previous_tag#unm-v}"
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Non-final semantic version"; exit 1; }
-          dpkg --compare-versions "$version" gt "$previous_version" || {
-            echo "::error::Candidate version must exceed the signed baseline"; exit 1;
-          }
-          test "$(jq -r .updates.github mygo.json)" = "$GITHUB_REPOSITORY"
-          test "$(jq -r .updates.tagPrefix mygo.json)" = "unm-v"
-          test "$(jq -r '.updates.deltas // 0' mygo.json)" = 0
-          previous_key="$(git show "${previous_tag}:mygo.json" | jq -r .updates.publicKey)"
-          candidate_key="$(jq -r .updates.publicKey mygo.json)"
-          test -n "$previous_key" && test "$candidate_key" = "$previous_key" || {
-            echo "::error::Unexpected public key rotation; would break installed clients"; exit 1;
-          }
-          jq --arg key "$previous_key" '.updates.publicKey = $key' mygo.json > /tmp/cloudy-historical-trust.json
-          echo "Candidate metadata matches prior signed release trust and source."
-
-      - name: Generate release notes for the fork build
-        run: |
-          set -euo pipefail
-          version="$(jq -r .version mygo.json)"
-          {
-            printf '# Cloudy UNM\n\n## %s\n\n' "$version"
-            printf -- '- 保留 Cloudy 与 UnblockNeteaseMusic 灰色歌曲播放、音源选择、优先级及播放列表支持。\n'
-            printf -- '- Windows 自动更新只从 handsomelong922/cloudy 获取，经 Ed25519 签名校验后才安装。\n'
-          } > CHANGELOG.md
 
       - name: Install UNM and standalone packager
         working-directory: unm-helper
@@ -157,61 +110,103 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y nsis p7zip-full
 
-      - name: Build Windows installer
-        env:
-          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+      - name: Build both installers and updater archives without the signing key
+        run: bash scripts/unm-package.sh
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cloudy-unm-prebuilt
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 3
+
+  sign-and-publish:
+    needs: build
+    if: github.ref == 'refs/heads/feat/self-contained-unm'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: cloudy-unm-prebuilt
+          path: release-assets
+
+      - name: Check last signed tag, source, and historic trusted public key
         run: |
           set -euo pipefail
-          cp unm-helper/dist/unm-helper.exe resources/unm-helper.exe
-          go tool mygo build -platform windows/amd64
-          installer="$(find build/windows-amd64 -type f -name '*setup*.exe' -print -quit)"
-          test -n "${installer}"
-          7z l "${installer}" | grep -qi 'unm-helper'
-          mkdir -p release-assets
-          cp "${installer}" release-assets/Cloudy-UNM-windows-amd64-setup.exe
-          stat -c '%n: %s bytes' release-assets/Cloudy-UNM-windows-amd64-setup.exe
-          rm resources/unm-helper.exe
+          git fetch --tags origin
+          previous_tag="$(git tag -l 'unm-v[0-9]*' --sort=-v:refname | head -n 1)"
+          test -n "$previous_tag" || { echo "::error::No signed baseline tag"; exit 1; }
+          version="$(jq -r .version mygo.json)"
+          previous_version="${previous_tag#unm-v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Non-final semantic version"; exit 1; }
+          dpkg --compare-versions "$version" gt "$previous_version" || {
+            echo "::error::Candidate version must exceed the signed baseline"; exit 1;
+          }
+          test "$(jq -r .updates.github mygo.json)" = "$GITHUB_REPOSITORY"
+          test "$(jq -r .updates.tagPrefix mygo.json)" = "unm-v"
+          test "$(jq -r '.updates.deltas // 0' mygo.json)" = 0
+          previous_key="$(git show "${previous_tag}:mygo.json" | jq -r .updates.publicKey)"
+          candidate_key="$(jq -r .updates.publicKey mygo.json)"
+          test -n "$previous_key" && test "$candidate_key" = "$previous_key" || {
+            echo "::error::Unexpected public key rotation; would break installed clients"; exit 1;
+          }
+          jq --arg key "$previous_key" '.updates.publicKey = $key' mygo.json > /tmp/cloudy-historical-trust.json
+          echo "Candidate metadata matches prior signed release trust and source."
 
-      - name: Build Linux package
-        env:
-          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
-        run: |
-          set -euo pipefail
-          install -m 755 unm-helper/dist/unm-helper resources/unm-helper
-          go tool mygo build -platform linux/amd64
-          deb="$(find build/linux-amd64 -type f -name '*.deb' -print -quit)"
-          test -n "${deb}"
-          dpkg-deb -c "${deb}" | tee /tmp/cloudy-unm-deb.txt
-          grep -q 'unm-helper' /tmp/cloudy-unm-deb.txt
-          cp "${deb}" release-assets/Cloudy-UNM-linux-amd64.deb
-          stat -c '%n: %s bytes' release-assets/Cloudy-UNM-linux-amd64.deb
-          rm resources/unm-helper
-
-      # Native MyGo updater uses signed archives and manifests, not setup.exe.
-      - name: Verify signed Windows and Linux update assets
-        if: steps.signing.outputs.ready == 'true'
+      - name: Extract this release's notes
         run: |
           set -euo pipefail
           version="$(jq -r .version mygo.json)"
-          for target in windows-amd64 linux-amd64; do
-            manifest="$(find build -type f -name "update-${target}.json" -print -quit)"
-            archive="$(find build -type f -name "cloudy-${version}-${target}.tar.gz" -print -quit)"
-            test -n "$manifest" && test -s "$manifest"
-            test -n "$archive" && test -s "$archive"
-            # Never ship an auto-update archive that would remove UNM.
-            tar -tzf "$archive" > "/tmp/${target}-archive-files.txt"
-            grep -q "unm-helper" "/tmp/${target}-archive-files.txt"
-            expected="https://github.com/${GITHUB_REPOSITORY}/releases/download/unm-v${version}/$(basename "$archive")"
-            jq -e --arg v "$version" --arg url "$expected" '.version == $v and .url == $url and (.signature | type == "string" and length > 20) and .size > 0 and ((.deltas // []) | length == 0) and ((.patches // []) | length == 0)' "$manifest"
-            test "$(jq -r .size "$manifest")" = "$(stat -c %s "$archive")"
-            cp "$manifest" "$archive" release-assets/
+          cp "docs/unm-releases/$version.md" "$RUNNER_TEMP/cloudy-release-notes.md"
+          test -s "$RUNNER_TEMP/cloudy-release-notes.md"
+
+      - name: Build and test the standalone signing tool without credentials
+        run: |
+          GO111MODULE=off go test ./tools/unm-verify
+          GO111MODULE=off go build -trimpath -o "$RUNNER_TEMP/unm-verify" ./tools/unm-verify
+
+      - name: Verify the unchanged legacy Linux compatibility feed
+        run: |
+          set -euo pipefail
+          tag=unm-v1.5.2
+          git show "$tag:mygo.json" > "$RUNNER_TEMP/cloudy-gtk3-trust.json"
+          test "$(jq -r .updates.publicKey "$RUNNER_TEMP/cloudy-gtk3-trust.json")" = "$(jq -r .updates.publicKey /tmp/cloudy-historical-trust.json)"
+          mkdir -p "$RUNNER_TEMP/cloudy-gtk3"
+          for name in update-linux-amd64.json cloudy-1.5.2-linux-amd64.tar.gz; do
+            curl --fail --silent --show-error --location --retry 3 \
+              "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$name" -o "$RUNNER_TEMP/cloudy-gtk3/$name"
           done
-          test "$(find release-assets -maxdepth 1 -name 'update-*.json' | wc -l)" -eq 2
-          # A non-empty signature is insufficient: reject wrong/rotated private keys.
-          go run ./tools/unm-verify -config /tmp/cloudy-historical-trust.json -assets release-assets -repository "$GITHUB_REPOSITORY"
+          "$RUNNER_TEMP/unm-verify" -legacy-linux -config "$RUNNER_TEMP/cloudy-gtk3-trust.json" -assets "$RUNNER_TEMP/cloudy-gtk3" -repository "$GITHUB_REPOSITORY"
+          cp "$RUNNER_TEMP/cloudy-gtk3/update-linux-amd64.json" release-assets/
+
+      - name: Sign only the prebuilt update archives
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: |
+          "$RUNNER_TEMP/unm-verify" -sign -config /tmp/cloudy-historical-trust.json -assets release-assets -repository "$GITHUB_REPOSITORY" -notes "$RUNNER_TEMP/cloudy-release-notes.md"
+
+      - name: Verify both update archive signatures, source and platform
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/unm-verify" -config /tmp/cloudy-historical-trust.json -assets release-assets -repository "$GITHUB_REPOSITORY"
+          for file in release-assets/update-windows-amd64.json release-assets/update-linux-amd64-gtk4.json; do
+            jq -e '((.deltas // []) | length == 0) and ((.patches // []) | length == 0)' "$file"
+          done
+          test "$(find release-assets -maxdepth 1 -type f | wc -l)" -eq 7
 
       - name: Keep both verified installers as downloadable Actions artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: cloudy-unm-windows-linux
           path: release-assets/*
@@ -233,8 +228,14 @@ jobs:
           gh release create "$tag" release-assets/* \
             --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" \
             --title "Cloudy UNM ${version} (Windows/Linux)" \
-            --notes "Windows can check, verify and install future updates from this fork only. Signed update archives and manifests are bundled in this release. Linux DEB installations update through the package manager. No external Node.js is required." \
+            --notes-file "$RUNNER_TEMP/cloudy-release-notes.md" \
             --draft --latest=false
-          # Updaters never see an incomplete release.
+          # Updaters never see an incomplete or stale release.
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$(git rev-parse HEAD)"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/feat/self-contained-unm" --jq .object.sha)" = "$(git rev-parse HEAD)"
+          mkdir -p "$RUNNER_TEMP/cloudy-verify-draft"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*' --dir "$RUNNER_TEMP/cloudy-verify-draft"
+          for f in release-assets/*; do cmp "$f" "$RUNNER_TEMP/cloudy-verify-draft/$(basename "$f")"; done
+          test "$(find "$RUNNER_TEMP/cloudy-verify-draft" -maxdepth 1 -type f | wc -l)" -eq 7
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
           echo "Published verified $tag"

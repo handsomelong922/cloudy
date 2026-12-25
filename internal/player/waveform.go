@@ -3,11 +3,10 @@ package player
 import (
 	"context"
 	"math"
-	"strconv"
 	"sync"
 	"time"
 
-	"github.com/egoist/mygo/audio"
+	"github.com/nya-owo/cloudy/internal/audio"
 )
 
 // The waveform of a track: how loud it is along its length, in
@@ -42,8 +41,8 @@ func (p *Player) Wave() (v [WaveBuckets]float32, filled int) {
 		return v, 0
 	}
 	key := loudKey(*t, p.infoPath())
-	if p.info != nil && p.info.Source != "" {
-		key = "unm-playback:" + strconv.FormatUint(uint64(p.gen), 10)
+	if p.info != nil && p.info.alternativeKey != "" {
+		key = p.info.alternativeKey
 	}
 	if key == "" {
 		return v, 0

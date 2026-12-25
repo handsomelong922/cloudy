@@ -15,12 +15,16 @@ func TestLinuxNowPlayingCaptionControls(t *testing.T) {
 	for _, inset := range []float32{132, 52, 0} {
 		bar := ui.TitleBar{Height: buttonsHeight, Right: inset}
 		tt.SetTitleBar(bar)
-		tt.Move(400, 160)
+		tt.MoveTo(ui.Point{X: 400, Y: 160})
+		a.redraw()
 		settle(tt)
 
-		closeButton, closeOK := tt.Find("关闭")
-		full, fullOK := tt.Find("全屏 (F11)")
-		gear, gearOK := tt.Find("设置")
+		// The main page behind Now Playing also has a Settings button.
+		// The accessibility tree excludes that covered page.
+		closeAt, closeOK := tt.AccessByRole(ui.RoleButton, "关闭")
+		fullAt, fullOK := tt.AccessByRole(ui.RoleButton, "全屏 (F11)")
+		gearAt, gearOK := tt.AccessByRole(ui.RoleButton, "设置")
+		closeButton, full, gear := closeAt.Bounds, fullAt.Bounds, gearAt.Bounds
 		if !closeOK || !fullOK || !gearOK {
 			t.Fatalf("title controls missing with right inset %.0f", inset)
 		}
@@ -30,8 +34,13 @@ func TestLinuxNowPlayingCaptionControls(t *testing.T) {
 		if want := 860 - inset - npTopGap*float32(a.settings.UIZoom); math.Abs(float64(gear.X+gear.W-want)) > 1 {
 			t.Errorf("settings right edge %v, want %v", gear.X+gear.W, want)
 		}
-		if dy := gear.Y + gear.H/2 - buttonsHeight/2; math.Abs(float64(dy)) > 1 {
-			t.Errorf("settings center y %v, want %v", gear.Y+gear.H/2, buttonsHeight/2)
+		for _, b := range []struct {
+			label  string
+			bounds ui.Rect
+		}{{"close", closeButton}, {"full screen", full}, {"settings", gear}} {
+			if center, want := b.bounds.Y+b.bounds.H/2, float32(buttonsHeight)/2; math.Abs(float64(center-want)) > 1 {
+				t.Errorf("%s center y %.2f, want %.2f with right inset %.0f", b.label, center, want, inset)
+			}
 		}
 	}
 	if err := tt.Click("关闭"); err != nil {

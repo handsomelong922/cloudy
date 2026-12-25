@@ -8,10 +8,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/egoist/mygo/audio"
-
-	"netease-music-mygo/internal/lyrics"
-	"netease-music-mygo/internal/netease"
+	"github.com/nya-owo/cloudy/internal/audio"
+	"github.com/nya-owo/cloudy/internal/lyrics"
+	"github.com/nya-owo/cloudy/internal/music"
 )
 
 // A smart transition goes from one song to the next by how the one ends and
@@ -324,7 +323,7 @@ func (p *Player) measureEnding() {
 	p.ending = e
 	durationMs := p.track.Duration
 	find, part := p.Beats, p.Stems
-	key := fmt.Sprintf("%d-end", p.track.ID)
+	key := recordingName(*p.track, p.info) + "-end"
 	// Parted once the next one's start is heard.
 	var after <-chan struct{}
 	if n := p.pre; n != nil {
@@ -380,7 +379,7 @@ func (n *preload) measureStart(find BeatFinder, part StemFinder) {
 		if n.startOK {
 			n.start.edge = m.heard(n.starting, find)
 			if m.part && len(m.pcm) > 0 {
-				n.stems = partWindow(n.starting, part, fmt.Sprintf("%d-start", n.track.ID), m.pcm, 0, ms.SampleRate(), nil)
+				n.stems = partWindow(n.starting, part, recordingName(n.track, n.info)+"-start", m.pcm, 0, ms.SampleRate(), nil)
 			}
 		}
 	}
@@ -643,8 +642,8 @@ func sungUntil(lines []lyrics.Line) time.Duration {
 }
 
 // nextOnAlbum reports whether next follows t on the album both are on.
-func nextOnAlbum(t, next *netease.Track) bool {
-	return t.Album.ID != 0 && t.Album.ID == next.Album.ID && t.No > 0 && next.No == t.No+1 && t.Cd == next.Cd
+func nextOnAlbum(t, next *music.Track) bool {
+	return t.Album.ID != "" && t.Source == next.Source && t.Album.ID == next.Album.ID && t.No > 0 && next.No == t.No+1 && t.Disc == next.Disc
 }
 
 // smart reports whether songs go into each other by how they end and begin.

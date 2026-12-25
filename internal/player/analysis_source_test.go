@@ -3,18 +3,18 @@ package player
 import (
 	"testing"
 
-	"netease-music-mygo/internal/netease"
+	"github.com/nya-owo/cloudy/internal/music"
 )
 
 // A fallback recording must neither reuse nor overwrite the official song's
 // gain and curve even though the two streams have the same NetEase track ID.
 func TestAnalysisDoesNotCrossFallbackRecordings(t *testing.T) {
-	track := netease.Track{ID: 34}
-	official := &netease.Stream{}
-	fallback := &netease.Stream{Source: "unm"}
+	track := music.Track{Source: music.NetEase, ID: "34"}
+	official := &Stream{}
+	fallback := &Stream{alternativeKey: "unm-test"}
 	p := &Player{Loud: OpenLoudness(""), Curves: OpenCurves("")}
 	wantGain := loudness{Gain: 4, Peak: .5}
-	write := func(info *netease.Stream, gain loudness, curve []float32) {
+	write := func(info *Stream, gain loudness, curve []float32) {
 		for _, key := range analysisKeys(track, info) {
 			p.Loud.put(key, gain)
 			p.Curves.put(key, curve)
