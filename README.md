@@ -21,7 +21,7 @@
 
 </div>
 
-Cloudy 由 nya 维护，基于 [egoist/mygo-cloudmusic](https://github.com/egoist/mygo-cloudmusic) 修改，用 Go 和 [MyGo](https://github.com/egoist/mygo) 编写。界面全部由应用自己绘制，不用 WebView，Windows 安装包约 28 MB。
+Cloudy 由 nya 维护，由 egoist 的 mygo-cloudmusic 修改而来（旧仓库已归档，作者现在的项目是 [egoist/mygo-music](https://github.com/egoist/mygo-music)），用 Go 和 [MyGo](https://github.com/egoist/mygo) 编写。界面全部由应用自己绘制，不用 WebView，Windows 安装包约 28 MB。
 
 本项目与网易云音乐官方无关，音乐版权归各权利人所有。
 
@@ -93,7 +93,7 @@ Cloudy 由 nya 维护，基于 [egoist/mygo-cloudmusic](https://github.com/egois
 - 私人 FM、心动模式、历史日推、听歌周报
 - 云盘：上传、删除、读取你上传的歌词
 - 下载：按歌手、专辑分文件夹，自定义文件名，写入标签、封面和歌词
-- 本地音乐：MP3、FLAC、M4A、WAV、AIFF、WMA、DSD
+- 本地音乐：MP3、FLAC、OGG、M4A、WAV、AIFF、WMA、DSD
 - 私信、评论、歌曲百科
 - 歌单、专辑、搜索结果里批量操作
 
@@ -181,7 +181,7 @@ curl -fsSL https://github.com/nya-owo/cloudy/releases/latest/download/install.sh
 <details>
 <summary><b>Linux</b>：安装方式与已知限制</summary>
 
-推荐用上面同一行命令安装，装在 `~/.local` 里，不需要 root，之后能在软件里自动更新。Debian / Ubuntu 也可以用 `sudo apt install ./Cloudy-*-linux.deb` 安装 `.deb`，但这样装的版本不能自动更新。需要 GTK 3；声音走 PulseAudio / PipeWire，没有时用 ALSA。登录态存在系统钥匙串，没有钥匙串服务时改存私有文件。
+推荐用上面同一行命令安装，装在 `~/.local` 里，不需要 root，之后能在软件里自动更新。需要 GTK 4.14 或更新的版本（Ubuntu 24.04、Debian 13、Fedora 40 起）；更旧的系统用同一行命令会装上最后一个 1.5 版，它需要 GTK 3，以后不再更新。Debian / Ubuntu 也可以用 `sudo apt install ./Cloudy-*-linux.deb` 安装 `.deb`，但这样装的版本不能自动更新。声音走 PulseAudio / PipeWire，没有时用 ALSA。登录态存在系统钥匙串，没有钥匙串服务时改存私有文件。
 
 还没有在真机上充分测试，以下功能暂不可用或受限：
 
@@ -226,7 +226,7 @@ Cloudy 由 **nya-owo** 开发并维护，同时借助 AI 编程助手 **Claude**
 
 ## 致谢
 
-- [egoist/mygo-cloudmusic](https://github.com/egoist/mygo-cloudmusic)：本项目修改自它，原作者 egoist
+- [egoist/mygo-music](https://github.com/egoist/mygo-music)：原作者 egoist 现在的项目，本项目修改自它的前身 mygo-cloudmusic（已归档）
 - [MyGo](https://github.com/egoist/mygo)：原生 UI 与应用框架
 - [Lucide](https://lucide.dev)：部分图标（ISC 许可）
 - [NeteaseCloudMusicApi](https://github.com/Binaryify/NeteaseCloudMusicApi)：eapi 加密与登录流程的参考

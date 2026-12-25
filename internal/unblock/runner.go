@@ -6,12 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/nya-owo/cloudy/internal/music"
 	"net/url"
-	"netease-music-mygo/internal/netease"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -41,13 +42,29 @@ func Bundled() Runner {
 	return Runner{Executable: filepath.Join(filepath.Dir(exe), name), Sources: defaultSources, Timeout: 12 * time.Second}
 }
 
+// trackID admits only regular NetEase songs whose ID survives the numeric
+// bridge to JavaScript without loss. Plugin IDs may coincide with NetEase IDs.
+func trackID(t *music.Track) uint64 {
+	if t == nil || t.Source != music.NetEase || t.IsEpisode() || t.LocalPath != "" || strings.TrimSpace(t.Name) == "" {
+		return 0
+	}
+	id, err := strconv.ParseUint(t.ID, 10, 53)
+	if err != nil || strconv.FormatUint(id, 10) != t.ID {
+		return 0
+	}
+	return id
+}
+
+func Eligible(t *music.Track) bool { return trackID(t) != 0 }
+
 // Resolve invokes only the companion installed beside Cloudy. It does not
 // alter global HTTP proxy settings or require a running background service.
-func (r Runner) Resolve(ctx context.Context, t netease.Track, _ string) (*netease.Stream, error) {
+func (r Runner) Resolve(ctx context.Context, t music.Track, _ string) (*music.Stream, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if t.ID <= 0 || t.ProgramID != 0 || t.LocalPath != "" || strings.TrimSpace(t.Name) == "" || r.Executable == "" {
+	id := trackID(&t)
+	if id == 0 || r.Executable == "" {
 		return nil, ErrUnavailable
 	}
 	artists := make([]map[string]any, 0, len(t.Artists))
@@ -58,7 +75,7 @@ func (r Runner) Resolve(ctx context.Context, t netease.Track, _ string) (*neteas
 	if len(sources) == 0 {
 		sources = defaultSources
 	}
-	payload := map[string]any{"id": t.ID, "name": t.Name, "duration": t.Duration,
+	payload := map[string]any{"id": id, "name": t.Name, "duration": t.Duration,
 		"album":   map[string]any{"id": t.Album.ID, "name": t.Album.Name},
 		"artists": artists, "sources": sources}
 	b, err := json.Marshal(payload)
@@ -89,7 +106,7 @@ func (r Runner) Resolve(ctx context.Context, t netease.Track, _ string) (*neteas
 		}
 		return nil, decodeErr
 	}
-	return info, nil
+	return &info.Stream, nil
 }
 
 // matchEnv scopes UNM's matching mode to the helper process, without
@@ -112,7 +129,12 @@ func matchEnv(base []string, mode string) []string {
 	return result
 }
 
-func decodeResult(out []byte) (*netease.Stream, error) {
+type decoded struct {
+	music.Stream
+	Source string
+}
+
+func decodeResult(out []byte) (*decoded, error) {
 	at := bytes.LastIndex(out, []byte(resultMarker))
 	if at < 0 {
 		return nil, ErrUnavailable
@@ -153,5 +175,5 @@ func decodeResult(out []byte) (*netease.Stream, error) {
 	if source == "" {
 		source = "unblock"
 	}
-	return &netease.Stream{URL: r.URL, Size: r.Size, Type: ext, Level: level, Source: source}, nil
+	return &decoded{Stream: music.Stream{URL: r.URL, Size: r.Size, Type: ext, Quality: level}, Source: source}, nil
 }

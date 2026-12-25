@@ -15,13 +15,20 @@ func strokeIcon(paths string) *ui.SVG {
 	return s
 }
 
-func strokeSVG(paths, width string) *ui.SVG {
-	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="` + width + `" stroke-linecap="round" stroke-linejoin="round">` + paths + `</svg>`))
+// parseIcon is the icon src, SVG, draws, whose source nIcon finds.
+func parseIcon(src string) *ui.SVG {
+	s := ui.MustParseSVG([]byte(src))
+	iconSources.Store(s, src)
+	return s
 }
 
-// strokeSources are the paths of the stroked icons, and crispIcons those
+func strokeSVG(paths, width string) *ui.SVG {
+	return parseIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="` + width + `" stroke-linecap="round" stroke-linejoin="round">` + paths + `</svg>`)
+}
+
+// iconSources are the icons' SVG, strokeSources the paths of the stroked icons, and crispIcons those
 // icons in a 2-point stroke, as crisp makes them.
-var strokeSources, crispIcons sync.Map
+var iconSources, strokeSources, crispIcons sync.Map
 
 // crisp is icon, a stroked one, in a 2-point stroke: drawn 16 DIPs, it is
 // as heavy as at 18 in its own 1.75, and on a screen at 150 % its grid is
@@ -44,11 +51,11 @@ func crisp(icon *ui.SVG) *ui.SVG {
 // roundFillIcon fills paths and strokes their edge as strokeIcon does, so
 // that the shape filled is as big as its outline, its corners as round.
 func roundFillIcon(paths string) *ui.SVG {
-	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">` + paths + `</svg>`))
+	return parseIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">` + paths + `</svg>`)
 }
 
 func fillIcon(paths string) *ui.SVG {
-	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">` + paths + `</svg>`))
+	return parseIcon(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">` + paths + `</svg>`)
 }
 
 var (
@@ -106,6 +113,7 @@ var (
 	iconCommentNotch   = strokeIcon(`<path d="M13.46 3.12A9 9 0 0 0 4 16.1L2 22l5.9-2A9 9 0 0 0 20.81 10.18"/>`)
 	iconPlus           = strokeIcon(`<path d="M12 5v14"/><path d="M5 12h14"/>`)
 	iconCheck          = strokeIcon(`<path d="m5 12 4 4L19 6"/>`)
+	iconPhone          = strokeIcon(`<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/>`)
 	iconX              = strokeIcon(`<path d="M18 6 6 18"/><path d="m6 6 12 12"/>`)
 	iconMore           = fillIcon(`<circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/>`)
 	iconCopy           = strokeIcon(`<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>`)
