@@ -34,6 +34,7 @@ jobs:
           github-token: ${{ github.token }}
           run-id: 51834559599
           artifact-ids: 17867941459
+          merge-multiple: true
           path: signed
       - name: Verify signed artifacts, exact existing draft and tagged source
         env:
