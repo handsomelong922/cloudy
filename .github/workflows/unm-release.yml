@@ -230,12 +230,29 @@ jobs:
             --title "Cloudy UNM ${version} (Windows/Linux)" \
             --notes-file "$RUNNER_TEMP/cloudy-release-notes.md" \
             --draft --latest=false
-          # Updaters never see an incomplete or stale release.
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$(git rev-parse HEAD)"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/feat/self-contained-unm" --jq .object.sha)" = "$(git rev-parse HEAD)"
+          # Draft releases can exist before GitHub has made the Git tag.
+          # Resolve the exact draft by ID, and read its private assets back
+          # before creating or verifying the source tag and making it public.
+          sha="$(git rev-parse HEAD)"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/feat/self-contained-unm" --jq .object.sha)" = "$sha"
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -e --arg tag "$tag" --arg sha "$sha" '[.[]|select(.tag_name==$tag and .target_commitish==$sha and .draft and (.prerelease|not))] | if length==1 then .[0] else error("Exact unique draft required") end' > "$RUNNER_TEMP/unm-draft.json"
+          jq -e '.assets|length==7' "$RUNNER_TEMP/unm-draft.json" >/dev/null
           mkdir -p "$RUNNER_TEMP/cloudy-verify-draft"
-          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*' --dir "$RUNNER_TEMP/cloudy-verify-draft"
-          for f in release-assets/*; do cmp "$f" "$RUNNER_TEMP/cloudy-verify-draft/$(basename "$f")"; done
+          jq -r '.assets[] | [.name,.id,.digest] | @tsv' "$RUNNER_TEMP/unm-draft.json" |
+            while IFS=$'\t' read -r name id digest; do
+              [[ "$name" =~ ^[A-Za-z0-9._-]+$ && "$id" =~ ^[0-9]+$ && "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+              f="$RUNNER_TEMP/cloudy-verify-draft/$name"
+              gh api "repos/$GITHUB_REPOSITORY/releases/assets/$id" -H 'Accept: application/octet-stream' > "$f"
+              cmp "release-assets/$name" "$f"
+              echo "${digest#sha256:}  $f" | sha256sum -c -
+            done
           test "$(find "$RUNNER_TEMP/cloudy-verify-draft" -maxdepth 1 -type f | wc -l)" -eq 7
-          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+          if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha > "$RUNNER_TEMP/unm-tag" 2>/dev/null; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$tag" -f "sha=$sha" --jq .object.sha > "$RUNNER_TEMP/unm-tag"
+          fi
+          test "$(cat "$RUNNER_TEMP/unm-tag")" = "$sha"
+          id="$(jq -er .id "$RUNNER_TEMP/unm-draft.json")"
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -f make_latest=false |
+            jq -e --arg tag "$tag" '.tag_name==$tag and (.draft|not) and (.assets|length == 7)' >/dev/null
           echo "Published verified $tag"
