@@ -88,6 +88,7 @@ jobs:
           set -euo pipefail
           go test -timeout 25m $(go list ./... | grep -v '/internal/app$')
           go vet ./internal/... ./scripts/...
+          (cd drive && go vet ./... && go test -timeout 15m ./...)
       - name: Cross compile both targets at same candidate revision
         run: |
           set -euo pipefail
@@ -108,3 +109,61 @@ jobs:
           test -s dist/unm-helper.exe
           test -s dist/unm-helper
           stat -c '%n %s bytes' dist/unm-helper.exe dist/unm-helper
+
+      - name: Install NSIS and 7-Zip
+        run: sudo apt-get install -y nsis p7zip-full
+      - name: Package and inspect Windows and Linux candidates without a signing key
+        run: bash scripts/unm-package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cloudy-unm-candidate-windows-linux
+          path: release-assets/*
+          if-no-files-found: error
+
+  windows-tests:
+    name: Candidate Windows app shard ${{ matrix.shard }}
+    runs-on: windows-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - if: matrix.shard == 1
+        run: go test -timeout 20m $(go list ./... | grep -v '/internal/app$')
+      - if: matrix.shard == 1
+        working-directory: drive
+        run: go vet ./... && go test -timeout 15m ./...
+      - run: go run ./scripts/testshard -n 8 -i ${{ matrix.shard }} -timeout 25m -times
+
+  windows-package-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    needs: source-and-helper
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cloudy-unm-candidate-windows-linux
+          path: candidate
+      - name: Inspect Windows archive and run the embedded helper offline
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = @(Get-ChildItem candidate -Filter '*-windows-amd64.tar.gz')
+          if ($archive.Count -ne 1) { throw 'Expected one Windows update archive' }
+          New-Item -ItemType Directory unpacked | Out-Null
+          tar -xzf $archive[0].FullName -C unpacked
+          if ($LASTEXITCODE -ne 0) { throw 'Update archive did not extract' }
+          if (!(Test-Path unpacked/.mygo-files)) { throw 'Missing installed file list' }
+          $result = & .\unpacked\unm-helper.exe --self-test
+          if ($LASTEXITCODE -ne 0 -or !(($result | ConvertFrom-Json).selfTest)) { throw 'Bundled helper self-test failed' }

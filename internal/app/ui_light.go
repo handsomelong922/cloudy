@@ -4,9 +4,10 @@ import (
 	"math"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"netease-music-mygo/internal/lyrics"
+	"github.com/nya-owo/cloudy/internal/lyrics"
 )
 
 // Now Playing's glow (settings.NpLight), kept as faint as iOS keeps its
@@ -67,16 +68,20 @@ func wordHeld(wd lyrics.Word, last bool, pos time.Duration) float32 {
 // has been sung where it has words, lit as the line is (paintLineSung) and
 // none of it past the singing, for nothing to glow ahead of the singer; a
 // word held swells in it (wordHeld).
-func (a *app) lineGlow(c *ui.Context, l lyrics.Line, st linesStyle) {
+// lineGlowWide is the widest blur of a line's glow, in sizes of its type:
+// that of a line with no word times, wider than either light of one with.
+const lineGlowWide = 0.22
+
+func (a *app) lineGlow(l lyrics.Line, st linesStyle) {
 	gain := a.glowGain()
 	aura := lineAura * gain
 	if len(l.Words) == 0 {
-		line := ui.Text(c.Key("glow"), l.Text).TextColor(a.glowColor.Alpha(max(min(aura, 1), 0.02)))
-		line.Absolute().Top(0).Left(0).Right(0).FontSize(st.size).FontWeight(st.weight).LineHeight(st.lineHeight).LetterSpacing(npLyricSpacing).
-			Blur(st.size * 0.22).PassThrough()
+		line := ui.Text(l.Text).PassThrough(true).Blur(st.size*lineGlowWide).
+			Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.TextColor(now(func() s.Color { return a.glowColor.Alpha(max(min(aura, 1), 0.02)) })),
+				s.FontSize(st.size), s.FontWeight(st.weight), s.LineHeight(st.lineHeight), s.LetterSpacing(npLyricSpacing))
 		if st.center {
 			// Over the line, wrapped and centered as it is.
-			line.TextAlign(ui.Center)
+			line.Style(s.TextAlign(s.Center))
 		}
 		return
 	}
@@ -85,8 +90,8 @@ func (a *app) lineGlow(c *ui.Context, l lyrics.Line, st linesStyle) {
 	// only, gone a word or so behind it. Both fade once the line is sung.
 	// A wide light lingering behind lit the words sung as a slab, a
 	// rectangle of light cut off where the singing was (test.42).
-	a.glowLayer(c, "glow", l, st, glowLayer{blur: 0.08, alpha: aura * 0.85, trail: 1.6, rest: 0.22, swell: gain})
-	a.glowLayer(c, "glow-far", l, st, glowLayer{blur: 0.18, alpha: aura * 0.35, trail: 0.9, rest: 0, swell: gain * 0.6})
+	a.glowLayer(l, st, glowLayer{blur: 0.08, alpha: aura * 0.85, trail: 1.6, rest: 0.22, swell: gain})
+	a.glowLayer(l, st, glowLayer{blur: 0.18, alpha: aura * 0.35, trail: 0.9, rest: 0, swell: gain * 0.6})
 }
 
 // A glowLayer is one light of a line's glow: blurred blur sizes, alpha at
@@ -99,9 +104,9 @@ type glowLayer struct {
 // lineAfter is how long a line's glow takes to fade once it is sung.
 const lineAfter = 900 * time.Millisecond
 
-func (a *app) glowLayer(c *ui.Context, key string, l lyrics.Line, st linesStyle, g glowLayer) {
-	glow := a.glowColor
-	ui.Box(c.Key(key)).Absolute().Top(0).Left(0).Right(0).Bottom(0).Blur(st.size * g.blur).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
+func (a *app) glowLayer(l lyrics.Line, st linesStyle, g glowLayer) {
+
+	ui.Box().Style(fills).Blur(st.size * g.blur).PassThrough(true).Draw(func(p *ui.Painter, r ui.Rect) {
 		lay, row, x, pos, i := a.sweepLaidIn(p, r, l, st)
 		if i < 0 {
 			return
@@ -121,6 +126,7 @@ func (a *app) glowLayer(c *ui.Context, key string, l lyrics.Line, st linesStyle,
 		if alpha <= 0.002 {
 			return
 		}
+		glow := a.glowColor
 		sp := sweepPaint{dim: glow.Alpha(0), bright: glow.Alpha(min(alpha, 1)), swellRow: -1, feather: feather,
 			trail: g.trail * st.size, rest: g.rest}
 		if l.Timed {
@@ -146,7 +152,7 @@ func (a *app) glowLayer(c *ui.Context, key string, l lyrics.Line, st linesStyle,
 // what it has over its blur: from something as thin as a bar it needs a
 // spread near its blur to show at all, which is what makes these faint
 // rather than the alphas alone.
-func drawBarGlow(p *ui.Painter, fill ui.Rect, cy float32, color ui.Color, gain float32) {
+func drawBarGlow(p painter, fill ui.Rect, cy float32, color s.Color, gain float32) {
 	if gain <= 0.01 {
 		return
 	}

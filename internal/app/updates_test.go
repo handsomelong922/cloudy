@@ -12,7 +12,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"netease-music-mygo/internal/netease"
+	"github.com/nya-owo/cloudy/internal/music"
 )
 
 // fakeUpdateCheck swaps the check for one that says it was asked, and an
@@ -38,7 +38,10 @@ func TestUpdateSettings(t *testing.T) {
 	a.settings = defaultSettings()
 	a.updates = true
 	a.settingsView.tab = settingsAbout
-	tt := ui.NewTester(a.settingsBody, 560, 3000)
+	tt := ui.NewTester(func() {
+		a.liveHere()
+		a.settingsBody()
+	}, 560, 3000)
 	tt.Frame()
 	// The row's title is labelled as its switch is: click the switch, at
 	// the row's end.
@@ -49,7 +52,7 @@ func TestUpdateSettings(t *testing.T) {
 		if !ok1 {
 			t.Fatalf("no row %s", title)
 		}
-		tt.ClickAt(560-30-14-22, top.Y+top.H/2)
+		tt.ClickAt(ui.Point{X: 560 - 30 - 14 - 22, Y: top.Y + top.H/2})
 		tt.Frame()
 	}
 	toggle("自动安装更新", "后台发现新版本时直接装好，下次打开软件时生效；手动检查仍会先问你")
@@ -73,8 +76,11 @@ func TestCheckForUpdatesFromSettings(t *testing.T) {
 	a.settings = defaultSettings()
 	a.updates = true
 	a.settingsView.tab = settingsAbout
-	a.profile = &netease.Profile{UserID: 1}
-	tt := ui.NewTester(a.settingsBody, 560, 3000)
+	a.profile = &music.Account{ID: "1"}
+	tt := ui.NewTester(func() {
+		a.liveHere()
+		a.settingsBody()
+	}, 560, 3000)
 	tt.Frame()
 	if err := tt.Click("检查更新"); err != nil {
 		t.Fatal(err)
@@ -308,7 +314,10 @@ func TestUpdateSourceChoices(t *testing.T) {
 		a.settings = defaultSettings()
 		a.updates = true
 		a.settingsView.tab = settingsAbout
-		tt := ui.NewTester(a.settingsBody, 560, 3000)
+		tt := ui.NewTester(func() {
+			a.liveHere()
+			a.settingsBody()
+		}, 560, 3000)
 		tt.Frame()
 		if !tt.HasText("下载源") || !tt.HasText("GitHub（定制版）") {
 			t.Fatal("fork update source missing in settings")
@@ -332,12 +341,16 @@ func TestUpdateSourceChoices(t *testing.T) {
 	a.settings = defaultSettings()
 	a.updates = true
 	a.settingsView.tab = settingsAbout
-	tt := ui.NewTester(a.settingsBody, 560, 3000)
+	tt := ui.NewTester(func() {
+		a.liveHere()
+		a.settingsBody()
+	}, 560, 3000)
 	tt.Frame()
 	if !tt.HasText("下载源") || !tt.HasText("自动") {
 		t.Error("no update source in the settings")
 	}
 	a.settings.UpdateSource = updateMirrors[0]
+	a.redraw()
 	tt.Frame()
 	if !tt.HasText("镜像源 1") {
 		t.Error("the chosen mirror is not shown")
@@ -347,4 +360,22 @@ func TestUpdateSourceChoices(t *testing.T) {
 	a.applyUpdateSource()
 	a.settings.UpdateSource = ""
 	a.applyUpdateSource()
+}
+
+func TestForkStableMissingManifestIsNotADowngrade(t *testing.T) {
+	a := channelApp(t, "1.5.5")
+	a.whatsNew.open = false
+	a.update.open = true
+	a.checkedUpdates(nil, &statusError{url: "x", status: "404 Not Found", code: 404})
+	if a.update.byHand || strings.Contains(a.update.err, "换回去") {
+		t.Fatalf("stable channel offered a downgrade: %+v", a.update)
+	}
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	if !tt.HasText("从 GitHub 下载定制版") || tt.HasText("从夸克网盘下载") {
+		t.Errorf("manual fallback: %q", tt.Texts())
+	}
 }

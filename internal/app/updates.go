@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
+
+	"github.com/nya-owo/cloudy/internal/plugin"
 )
 
 // The update check and the install, which tests swap: they need a build
@@ -32,6 +34,7 @@ type updateState struct {
 	checked     bool // a check finished
 	up          *mygo.Update
 	err         string
+	byHand      bool // the release is one only its installer goes back to
 	downloading bool
 	got, total  int64
 	ready       bool // installed, waiting for the restart
@@ -63,27 +66,12 @@ func updateSources() []struct{ source, label string } {
 	return sources
 }
 
-// applyUpdateSource has the updater fetch from the source the listener
-// chose. A mirror no longer in updateMirrors, kept from an older version,
-// counts as the automatic choice.
+// applyUpdateSource has the updater, and the plugins' downloads, fetch from
+// the source the listener chose.
 func (a *app) applyUpdateSource() {
-	// Ignore old upstream mirror choices carried over in settings.json.
-	if forkOnlyUpdateFeed {
-		mygo.Updater.SetMirrors()
-		mygo.Updater.SetMirrorsOnly(false)
-		return
-	}
-	switch src := a.settings.UpdateSource; {
-	case src == "github":
-		mygo.Updater.SetMirrors()
-		mygo.Updater.SetMirrorsOnly(false)
-	case src != "" && slices.Contains(updateMirrors, src):
-		mygo.Updater.SetMirrors(src)
-		mygo.Updater.SetMirrorsOnly(true)
-	default:
-		mygo.Updater.SetMirrors(updateMirrors...)
-		mygo.Updater.SetMirrorsOnly(false)
-	}
+	f := feedOf(a.settings.UpdateSource)
+	plugin.SetMirrors(f.mirrors...)
+	mygo.Updater.SetSource(f)
 }
 
 // checkForUpdates checks for updates as the listener asked, and shows what
@@ -151,7 +139,7 @@ func (a *app) checkedUpdates(up *mygo.Update, err error) {
 	a.settings.save()
 	switch {
 	case err != nil:
-		u.up, u.err = nil, updateError(err)
+		u.up, u.err, u.byHand = nil, updateError(err), oldRelease(err)
 	case up == nil:
 		u.up, u.err = nil, ""
 	default:
@@ -220,7 +208,21 @@ func updateError(err error) string {
 	if errors.Is(err, mygo.ErrUpdatesDisabled) {
 		return "这个版本不能自动更新：开发版、用 .deb 安装的版本，或安装位置不可写。请到 GitHub 下载新版本。"
 	}
+	if oldRelease(err) {
+		return "现在的稳定版还是换界面引擎之前的，不能在这里直接换回去。要用它，请下载安装包，装在现在的版本上面。"
+	}
+	if forkOnlyUpdateFeed {
+		return "未能取得可用的定制版更新。请稍后重试，或从 GitHub 下载定制版。"
+	}
 	return "检查更新失败，请检查网络，或到设置里换一个下载源后重试。"
+}
+
+// oldRelease reports whether err is of a release from before MyGo 1.0
+// (Cloudy 1.5.4 and earlier), found by a listener going back from a preview:
+// it lacks the signature this updater asks for (signature2), or on Linux the
+// manifest (manifestName), and only its installer goes back to it.
+func oldRelease(err error) bool {
+	return isPreview(appVersion()) && err != nil && (strings.Contains(err.Error(), "has no signature2") || notFound(err))
 }
 
 // autoCheckUpdates looks for updates soon after launch, and then once a day,
@@ -235,10 +237,6 @@ func (a *app) autoCheckUpdates() {
 	// Let the app open, and the first page load, before asking GitHub.
 	time.Sleep(12 * time.Second)
 	a.post(func() {
-		// Not while the listener is asked which channel to look on: the
-		// next launch does.
-		if !a.channel.asking {
-			a.startCheck(true)
-		}
+		a.startCheck(true)
 	})
 }

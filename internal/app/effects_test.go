@@ -10,7 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"netease-music-mygo/internal/netease"
+	"github.com/nya-owo/cloudy/internal/music"
 )
 
 // The details of what plays open the effects; a preset turns them on with
@@ -18,7 +18,7 @@ import (
 func TestEffectsPane(t *testing.T) {
 	a := newTestApp()
 	a.settings = defaultSettings()
-	a.pl.Cue([]netease.Track{{ID: 1, Name: "song", Duration: 200000}})
+	a.pl.Cue([]music.Track{fixtureTrack(1, music.Track{Name: "song", Duration: 200000})})
 	tt := ui.NewTester(a.view, 1180, 780)
 	tt.Frame()
 	if err := chooseItem(tt, "歌曲详情", "音效"); err != nil {
@@ -45,10 +45,10 @@ func TestEffectsPane(t *testing.T) {
 	if !ok {
 		t.Fatal("no 1 kHz band")
 	}
-	tt.Press(r.X+r.W/2, r.Y+r.H/2)
-	tt.Move(r.X+r.W/2, r.Y+10)
+	tt.Press(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + 10})
 	tt.Frame()
-	tt.Release(r.X+r.W/2, r.Y+10)
+	tt.Release(ui.Point{X: r.X + r.W/2, Y: r.Y + 10})
 	tt.Frame()
 	if a.settings.EffectsPreset != customPreset || a.settings.Effects.Bands[5] <= 0 {
 		t.Errorf("after moving 1 kHz up: preset %q, gain %v", a.settings.EffectsPreset, a.settings.Effects.Bands[5])

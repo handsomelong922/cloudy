@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	"netease-music-mygo/internal/netease"
-	"netease-music-mygo/internal/unblock"
+	"github.com/nya-owo/cloudy/internal/music"
+	"github.com/nya-owo/cloudy/internal/unblock"
 )
 
 func TestUnblockHasEnabledDefaults(t *testing.T) {
@@ -35,7 +35,7 @@ func TestUnblockSettingsApplyImmediately(t *testing.T) {
 	if a.unblockState.config.Load().enabled {
 		t.Fatal("resolver enabled after listener turned it off")
 	}
-	_, err := a.unblockState.Resolve(context.Background(), netease.Track{ID: 1, Name: "song"}, "standard")
+	_, err := a.unblockState.Resolve(context.Background(), music.Track{Source: music.NetEase, ID: "1", Name: "song"}, "standard")
 	if !errors.Is(err, unblock.ErrUnavailable) {
 		t.Fatalf("disabled resolution: %v", err)
 	}
@@ -51,7 +51,7 @@ func TestUnblockAllSourcesOffDisablesLookup(t *testing.T) {
 	if cfg.enabled || len(cfg.sources) != 0 {
 		t.Fatalf("empty enabled provider list should block lookup: %+v", cfg)
 	}
-	_, err := a.unblockState.Resolve(context.Background(), netease.Track{ID: 1, Name: "song"}, "standard")
+	_, err := a.unblockState.Resolve(context.Background(), music.Track{Source: music.NetEase, ID: "1", Name: "song"}, "standard")
 	if !errors.Is(err, unblock.ErrUnavailable) {
 		t.Fatalf("empty lookup should not launch helper: %v", err)
 	}

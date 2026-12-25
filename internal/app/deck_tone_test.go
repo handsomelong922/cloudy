@@ -7,28 +7,29 @@ import (
 	"testing"
 	"time"
 
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"netease-music-mygo/internal/netease"
+	"github.com/nya-owo/cloudy/internal/music"
 )
 
 // The calendar's ground takes the page's hue, not its cover's: a red cover
 // on a blue page made a dark red card on blue.
 func TestDeckColorsFollowThePage(t *testing.T) {
-	red := &artwork{tint: ui.Hex("#c8445a")}
-	teal := &artwork{tint: ui.Hex("#2a9fb4")}
+	red := &artwork{tint: mygostyle.Hex("#c8445a")}
+	teal := &artwork{tint: mygostyle.Hex("#2a9fb4")}
 	for _, page := range []struct {
 		name string
-		tone ui.Color
+		tone mygostyle.Color
 	}{
-		{"blue", ui.Hex("#1d5bc1")},
-		{"beige", ui.Hex("#efe1da")},
-		{"green dark", ui.Hex("#18301f")},
+		{"blue", mygostyle.Hex("#1d5bc1")},
+		{"beige", mygostyle.Hex("#efe1da")},
+		{"green dark", mygostyle.Hex("#18301f")},
 	} {
 		_, _, ph := oklchOf(page.tone)
 		for _, art := range []*artwork{red, teal} {
 			deep, rich, _ := deckColors(art, page.tone)
-			for _, c := range []ui.Color{deep, rich} {
+			for _, c := range []mygostyle.Color{deep, rich} {
 				if _, _, h := oklchOf(c); hueGap(h, ph) > 30 {
 					t.Errorf("%s page, cover %v: hue %.0f, page's %.0f", page.name, art.tint, h, ph)
 				}
@@ -41,10 +42,10 @@ func TestDeckColorsFollowThePage(t *testing.T) {
 func TestDeckColorsReadWhite(t *testing.T) {
 	for _, tone := range []string{"#ffffff", "#141416", "#efe1da", "#1d5bc1", "#f3d34a", "#b02040", "#7a7a7a"} {
 		for _, cover := range []string{"#c8445a", "#2a9fb4", "#dba23a", "#8b8a90"} {
-			deep, rich, _ := deckColors(&artwork{tint: ui.Hex(cover)}, ui.Hex(tone))
+			deep, rich, _ := deckColors(&artwork{tint: mygostyle.Hex(cover)}, mygostyle.Hex(tone))
 			// The words are over the deep shade; the rich one is under the
 			// covers at the right.
-			for i, c := range []ui.Color{deep, rich} {
+			for i, c := range []mygostyle.Color{deep, rich} {
 				if r, least := contrast(white, c), []float64{4.5, 3}[i]; r < least {
 					t.Errorf("page %s, cover %s: white on %v reads at %.2f", tone, cover, c, r)
 				}
@@ -59,9 +60,9 @@ func TestDeckColorsReadWhite(t *testing.T) {
 // A page with no hue lends none: the ground takes the cover's, faintly; and
 // the cover's own color glows.
 func TestDeckColorsOnAGrayPage(t *testing.T) {
-	art := &artwork{tint: ui.Hex("#2a9fb4")}
+	art := &artwork{tint: mygostyle.Hex("#2a9fb4")}
 	_, _, ch := oklchOf(art.tint)
-	deep, _, glow := deckColors(art, ui.Hex("#ffffff"))
+	deep, _, glow := deckColors(art, mygostyle.Hex("#ffffff"))
 	_, c, h := oklchOf(deep)
 	if hueGap(h, ch) > 20 || c > 0.06 {
 		t.Errorf("deep %v: hue %.0f chroma %.3f, cover's hue %.0f", deep, h, c, ch)
@@ -70,7 +71,7 @@ func TestDeckColorsOnAGrayPage(t *testing.T) {
 		t.Errorf("glow %v: hue %.0f, cover's %.0f", glow, h, ch)
 	}
 	// No cover yet: no hue to glow, and nothing to fail on.
-	deckColors(nil, ui.Hex("#ffffff"))
+	deckColors(nil, mygostyle.Hex("#ffffff"))
 }
 
 func TestDeckPaperAt(t *testing.T) {
@@ -106,31 +107,14 @@ func hueGap(a, b float64) float64 {
 	return d
 }
 
-// contrast is the WCAG contrast ratio of a and b, as their sRGB shows
-// them.
-func contrast(a, b ui.Color) float64 {
-	rel := func(c ui.Color) float64 {
-		lin := func(v uint8) float64 {
-			x := float64(v) / 255
-			if x <= 0.04045 {
-				return x / 12.92
-			}
-			return math.Pow((x+0.055)/1.055, 2.4)
-		}
-		return 0.2126*lin(c.R) + 0.7152*lin(c.G) + 0.0722*lin(c.B)
-	}
-	la, lb := rel(a)+0.05, rel(b)+0.05
-	return math.Max(la, lb) / math.Min(la, lb)
-}
-
 // A page a shade lighter makes a ground a shade lighter, never a leap:
 // dragging the picture's share once crossed a step from #634345 to #22080c.
 func TestDeckColorsHaveNoSteps(t *testing.T) {
-	art := &artwork{tint: ui.Hex("#c8445a")}
-	page := ui.RGB(0, 0, 0)
+	art := &artwork{tint: mygostyle.Hex("#c8445a")}
+	page := mygostyle.RGB(0, 0, 0)
 	prev, _, _ := deckColors(art, page)
 	for v := 1; v < 256; v++ {
-		next := ui.RGB(uint8(v), uint8(v), uint8(v))
+		next := mygostyle.RGB(uint8(v), uint8(v), uint8(v))
 		deep, _, _ := deckColors(art, next)
 		// No more than a third of the page's own step.
 		if gap := oklabGap(prev, deep); gap > oklabGap(page, next)/3+0.005 {
@@ -143,9 +127,9 @@ func TestDeckColorsHaveNoSteps(t *testing.T) {
 // With no cover, or one that failed, the ground is the page's alone, and
 // nothing glows.
 func TestDeckColorsWithoutACover(t *testing.T) {
-	tone := ui.Hex("#1d5bc1")
+	tone := mygostyle.Hex("#1d5bc1")
 	deep, _, glow := deckColors(nil, tone)
-	failed, _, _ := deckColors(&artwork{tint: ui.Hex("#c8445a"), failed: true}, tone)
+	failed, _, _ := deckColors(&artwork{tint: mygostyle.Hex("#c8445a"), failed: true}, tone)
 	if deep != failed {
 		t.Errorf("failed cover %v, none %v", failed, deep)
 	}
@@ -185,13 +169,13 @@ func TestDeckLiteKeepsTheStrip(t *testing.T) {
 		a := newTestApp()
 		accentHome(a)
 		a.settings.Motion = motion
-		a.profile = &netease.Profile{UserID: 1, Nickname: "听众"}
+		a.profile = &music.Account{ID: "1", Name: "听众"}
 		a.settings.DeckOff = []string{"fm", "radar", "week"}
-		a.style.songs = netease.StyleSongs{Songs: []netease.Track{{ID: 5, Name: "x"}}, Picked: netease.StyleCategory{ID: 1000}}
+		a.style.songs = music.StyleSongs{Picked: music.StyleCategory{ID: "1000"}, Tracks: []music.Track{namedSong(5, "x")}}
 		a.style.loaded = true
 		tt := ui.NewTester(a.view, 1500, 760)
 		tt.Advance(time.Second)
-		tt.Move(5, 5)
+		tt.MoveTo(ui.Point{X: 5, Y: 5})
 		tt.Advance(time.Second)
 		r, ok := tt.Find("风格推荐")
 		if !ok {
@@ -205,7 +189,7 @@ func TestDeckLiteKeepsTheStrip(t *testing.T) {
 	}
 }
 
-func oklabGap(a, b ui.Color) float64 {
+func oklabGap(a, b mygostyle.Color) float64 {
 	al, ac, ah := oklchOf(a)
 	bl, bc, bh := oklchOf(b)
 	ax, ay := ac*math.Cos(ah*math.Pi/180), ac*math.Sin(ah*math.Pi/180)
@@ -219,13 +203,13 @@ func oklabGap(a, b ui.Color) float64 {
 func TestDeckTabsFitThePage(t *testing.T) {
 	a := newTestApp()
 	accentHome(a)
-	a.profile = &netease.Profile{UserID: 1, Nickname: "听众"}
-	a.style.songs = netease.StyleSongs{Songs: []netease.Track{{ID: 5, Name: "x"}}, Picked: netease.StyleCategory{ID: 1000}}
+	a.profile = &music.Account{ID: "1", Name: "听众"}
+	a.style.songs = music.StyleSongs{Picked: music.StyleCategory{ID: "1000"}, Tracks: []music.Track{namedSong(5, "x")}}
 	a.style.loaded = true
-	withPlays(a, playAt(netease.Track{ID: 5, Name: "x", Duration: 200000}, time.Now().Add(-time.Minute), 200, ""))
+	withPlays(a, playAt(fixtureTrack(5, music.Track{Name: "x", Duration: 200000}), time.Now().Add(-time.Minute), 200, ""))
 	tt := ui.NewTester(a.view, 1500, 760)
 	tt.Advance(time.Second)
-	tt.Move(5, 5)
+	tt.MoveTo(ui.Point{X: 5, Y: 5})
 	tt.Advance(time.Second)
 	first, ok := tt.Find("翻到每日推荐")
 	if !ok {

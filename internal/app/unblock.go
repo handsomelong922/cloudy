@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"netease-music-mygo/internal/netease"
-	"netease-music-mygo/internal/unblock"
+	"github.com/nya-owo/cloudy/internal/music"
+	"github.com/nya-owo/cloudy/internal/unblock"
 )
 
 type unblockSourceOption struct {
@@ -37,7 +37,7 @@ type unblockState struct {
 	config atomic.Pointer[unblockConfig]
 }
 
-func (s *unblockState) Resolve(ctx context.Context, t netease.Track, level string) (*netease.Stream, error) {
+func (s *unblockState) Resolve(ctx context.Context, t music.Track, level string) (*music.Stream, error) {
 	cfg := s.config.Load()
 	if cfg == nil || !cfg.enabled {
 		return nil, unblock.ErrUnavailable
@@ -155,14 +155,20 @@ func (a *app) orderedUnblockSourceOptions() []unblockSourceOption {
 }
 
 // Privilege hints change only for usable bundled lookup and opted-in songs.
-func (a *app) canAttemptUnblock(t *netease.Track) bool {
-	return a.unblockState != nil && a.settings.UnblockEnabled &&
-		len(a.settings.UnblockSources) > 0 && t != nil && t.ID > 0 &&
-		t.ProgramID == 0 && t.LocalPath == ""
+func (a *app) canAttemptUnblock(t *music.Track) bool {
+	if a.unblockState == nil || !a.settings.UnblockEnabled || !unblock.Eligible(t) {
+		return false
+	}
+	for _, option := range unblockSourceOptions {
+		if slices.Contains(a.settings.UnblockSources, option.id) {
+			return true
+		}
+	}
+	return false
 }
 
 // queueSongPlayable is shared by the queue's row styling and click handling.
 // It does not override together-room sharing restrictions.
-func (a *app) queueSongPlayable(t *netease.Track) bool {
-	return t != nil && (t.Playable() || a.canAttemptUnblock(t))
+func (a *app) queueSongPlayable(t *music.Track) bool {
+	return t != nil && (!t.Unavailable || a.canAttemptUnblock(t))
 }
