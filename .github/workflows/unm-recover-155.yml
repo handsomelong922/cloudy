@@ -1,0 +1,78 @@
+name: Finish verified Cloudy UNM 1.5.5 draft
+on:
+  push:
+    branches: ['ci/unm-publish-recovery-155']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: cloudy-verified-unm-155-draft
+  cancel-in-progress: false
+jobs:
+  finish:
+    if: github.repository == 'handsomelong922/cloudy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BASE: 96cf5700ab5045709cd59e23f8410f0447255033
+      CANDIDATE: 437db57c69cf098c83083396ca9396cc7162218a
+      TAG: unm-v1.5.5
+      PRODUCTION_RUN: '51834559599'
+      SIGNED_ARTIFACT: '17867941459'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 437db57c69cf098c83083396ca9396cc7162218a
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51834559599
+          artifact-ids: 17867941459
+          path: signed
+      - name: Verify signed artifacts, exact existing draft and tagged source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(gh api "repos/$repo/git/ref/heads/feat/self-contained-unm" --jq .object.sha)" = "$CANDIDATE"
+          gh api "repos/$repo/actions/runs/$PRODUCTION_RUN" |
+            jq -e --arg sha "$CANDIDATE" '.head_sha==$sha and .head_branch=="feat/self-contained-unm" and .status=="completed" and .conclusion=="failure"' > /dev/null
+          gh api "repos/$repo/actions/artifacts/$SIGNED_ARTIFACT" |
+            jq -e --arg dig 'sha256:138e435c2c98f523ca8d0c1b90b22ac797a1597176368603642ca7da724bb0df' '.name=="cloudy-unm-windows-linux" and .digest==$dig and (.expired|not)' > /dev/null
+          git show "$BASE:mygo.json" > "$RUNNER_TEMP/previous.json"
+          jq '.version="1.5.5"' "$RUNNER_TEMP/previous.json" > "$RUNNER_TEMP/trust.json"
+          GO111MODULE=off go build -o "$RUNNER_TEMP/unm-verify" ./tools/unm-verify
+          "$RUNNER_TEMP/unm-verify" -config "$RUNNER_TEMP/trust.json" -assets signed -repository "$repo"
+          curl -fsSL --retry 3 "https://github.com/$repo/releases/download/unm-v1.5.2/update-linux-amd64.json" -o "$RUNNER_TEMP/legacy.json"
+          cmp "$RUNNER_TEMP/legacy.json" signed/update-linux-amd64.json
+          gh api "repos/$repo/releases?per_page=100" |
+            jq -e --arg tag "$TAG" --arg sha "$CANDIDATE" '[.[]|select(.tag_name==$tag and .target_commitish==$sha and .draft and (.prerelease|not))] | if length==1 then .[0] else error("Exact unique draft required") end' > "$RUNNER_TEMP/draft.json"
+          jq -e '.assets|length==7' "$RUNNER_TEMP/draft.json" > /dev/null
+          test "$(find signed -maxdepth 1 -type f | wc -l)" -eq 7
+          jq -er '.body' "$RUNNER_TEMP/draft.json" | sed '/^[[:space:]]*$/d' > "$RUNNER_TEMP/draft-notes"
+          sed '/^[[:space:]]*$/d' docs/unm-releases/1.5.5.md | cmp - "$RUNNER_TEMP/draft-notes"
+          mkdir -p "$RUNNER_TEMP/draft-assets"
+          jq -r '.assets[] | [.name,.id,.digest] | @tsv' "$RUNNER_TEMP/draft.json" |
+            while IFS=$'\t' read -r name id digest; do
+              [[ "$name" =~ ^[A-Za-z0-9._-]+$ && "$id" =~ ^[0-9]+$ && "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+              test -f "signed/$name"
+              gh api "repos/$repo/releases/assets/$id" -H 'Accept: application/octet-stream' > "$RUNNER_TEMP/draft-assets/$name"
+              cmp "signed/$name" "$RUNNER_TEMP/draft-assets/$name"
+              echo "${digest#sha256:}  $RUNNER_TEMP/draft-assets/$name" | sha256sum -c -
+            done
+          if ! gh api "repos/$repo/git/ref/tags/$TAG" --jq .object.sha > "$RUNNER_TEMP/tag-sha" 2>/dev/null; then
+            gh api -X POST "repos/$repo/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$CANDIDATE" --jq .object.sha > "$RUNNER_TEMP/tag-sha"
+          fi
+          test "$(cat "$RUNNER_TEMP/tag-sha")" = "$CANDIDATE"
+          id="$(jq -er .id "$RUNNER_TEMP/draft.json")"
+          gh api -X PATCH "repos/$repo/releases/$id" -F draft=false -f make_latest=false |
+            jq -e --arg tag "$TAG" '.tag_name==$tag and (.draft|not) and (.assets|length == 7)' >/dev/null
+          test "$(gh api "repos/$repo/git/ref/tags/$TAG" --jq .object.sha)" = "$CANDIDATE"
